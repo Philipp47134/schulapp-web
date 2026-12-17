@@ -1066,14 +1066,14 @@ function ordnerUebernehmen(L,erstes){const neu=Object.fromEntries(L.map(x=>[x.pf
 // Claude-Brücke: Eingabe → (Eingang-Datei) → Anweisung kopieren → Projekt Schulalltag öffnen → OK in Claude → Ordner → App merkt es
 function claudeAnweisung(t,datei){const n=new Date();return `iQ school – Schnelleingabe vom ${n.toLocaleDateString('de-AT')} ${uhrJetzt()}:
 „${t}“
-${datei?`(liegt auch als Datei in C:\\KI\\Claude Speicher\\${datei.replace(/\//g,'\\')})\n`:''}
+${datei?`(liegt auch in Supabase, Tabelle public.dateien, pfad: ${datei})\n`:''}
 Bitte:
 1. Ordne die Eingabe ein: Hausübung, Prüfung, Schulalltag-Protokoll, Info über mich oder Sonstiges.
-2. Zeig mir genau, was du in welche Datei in C:\\KI\\Claude Speicher einträgst – und warte auf mein OK.
+2. Zeig mir genau, was du in welche Datei einträgst (pfad in Supabase, Tabelle public.dateien, über den Supabase-Konnektor) – und warte auf mein OK.
 3. Nach meinem OK eintragen, im Format, das iQ school lesen kann:
-   - Hausübung → Prüfungen und Hü\\Hausübungen.md, Tabelle |Fach|Aufgabe|Aufgegeben am|Fällig bis| (Datum TT.MM.JJJJ)
-   - Prüfung → Prüfungen und Hü\\Prüfungsübersicht.md, Tabelle |Fach|Art|Datum|Zurückbekommen am|Note|
-   - Schultag → Schulalltag\\JJJJ-MM-TT_Schultag.md mit „## Fach“ und **Thema/Inhalt:**, **Nicht verstanden:**, **Kann ich noch nicht anwenden:**, **Verständnis:** 🟢/🟡/🔴
+   - Hausübung → Prüfungen und Hü/Hausübungen.md, Tabelle |Fach|Aufgabe|Aufgegeben am|Fällig bis| (Datum TT.MM.JJJJ)
+   - Prüfung → Prüfungen und Hü/Prüfungsübersicht.md, Tabelle |Fach|Art|Datum|Zurückbekommen am|Note|
+   - Schultag → Schulalltag/JJJJ-MM-TT_Schultag.md mit „## Fach“ und **Thema/Inhalt:**, **Nicht verstanden:**, **Kann ich noch nicht anwenden:**, **Verständnis:** 🟢/🟡/🔴
    Bestehende Zeilen nicht löschen, Tabellenköpfe nicht ändern.${datei?`\n4. Danach in ${datei.split('/').pop()} „Status: offen“ auf „Status: erledigt“ setzen.`:''}`}
 async function kopieren(t){try{await navigator.clipboard.writeText(t);toast('📋 In die Zwischenablage kopiert – jetzt in Claude einfügen (Strg+V)');return true}catch(e){try{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(ok)toast('📋 In die Zwischenablage kopiert – jetzt in Claude einfügen (Strg+V)');return ok}catch(e2){return false}}}
 async function anClaude(){const i=$('#hSchnell'),m=$('#hSchnellM'),t=(i&&i.value||'').trim();if(!t){if(m)m.textContent='Erst etwas eintippen oder diktieren (🎤), dann „An Claude“.';return}
@@ -1184,12 +1184,12 @@ function lpAnweisung0(fk){const f=fachInfo(fk),name=f.name.split(' ')[0],t=S.ter
 Fach: ${f.name}
 Prüfung: ${pr}
 
-Erstelle mir ein Lernpaket, abgestimmt auf mich und meine Lehrkraft. Lies dafür in C:\\KI\\Claude Speicher alles, was du erreichen kannst:
-1. Lehrer\\ – die Ordner sind nach Lehrkräften benannt, dahinter stehen ihre Fächer. Nimm den Ordner, in dessen Namen „${name}“ vorkommt. Verwende daraus nur Aufgabenstil, Operatoren, Erwartungen und meine Strategie – keine Namen und keine Wertung der Person im Lernpaket.
-2. Schulalltag\\ – alle Abschnitte zu ${name}: was wir gemacht haben, was ich nicht verstanden habe, mein Verständnis 🟢🟡🔴.
-3. Schulmaterial\\${name}\\ – Fotos und Texte (Arbeitsblätter, Tafelbilder). Alles in eigenen Worten, nie mehr als 7 Wörter am Stück abschreiben; Verlagsbücher nur mit Titel und Seite nennen.
-4. über mich\\${name}\\ – was ich kann, meine Fehlerarten, was ich üben soll.
-5. Prüfungen und Hü\\Prüfungsübersicht.md – Art und Termin der Prüfung.
+Erstelle mir ein Lernpaket, abgestimmt auf mich und meine Lehrkraft. Lies dafür in Supabase (Projekt „Schulapp“, Tabelle public.dateien mit pfad, inhalt, stand, über den Supabase-Konnektor – nicht in C:\\KI und nicht im Projektwissen) alles, was du erreichen kannst. Hol es mit wenigen Abfragen (select pfad, inhalt from public.dateien where pfad like '…%'), nicht Datei für Datei. Der Ordner steht am Anfang von pfad:
+1. pfad beginnt mit Lehrer/ – die Ordner sind nach Lehrkräften benannt, dahinter stehen ihre Fächer. Nimm den Ordner, in dessen Namen „${name}“ vorkommt. Verwende daraus nur Aufgabenstil, Operatoren, Erwartungen und meine Strategie – keine Namen und keine Wertung der Person im Lernpaket.
+2. pfad beginnt mit Schulalltag/ – alle Abschnitte zu ${name}: was wir gemacht haben, was ich nicht verstanden habe, mein Verständnis 🟢🟡🔴.
+3. pfad beginnt mit Schulmaterial/${name}/ (Ordner: Biologie, Chemie, Deutsch, Englisch, Europa, Geographie, Geschichte, Mathematik, Nawi Chemie, Nawi Physik, Ökonomie, Physik, Spanisch) – Fotos liegen als Text (Dateiname endet auf .png.txt, .jpg.txt oder .jpeg.txt, automatisch erkannt, kann Fehler enthalten – bei Unklarem nachfragen) und Texte (Arbeitsblätter, Tafelbilder). Alles in eigenen Worten, nie mehr als 7 Wörter am Stück abschreiben; Verlagsbücher nur mit Titel und Seite nennen.
+4. pfad beginnt mit über mich/${name}/ – was ich kann, meine Fehlerarten, was ich üben soll.
+5. pfad Prüfungen und Hü/Prüfungsübersicht.md – Art und Termin der Prüfung.
 Achtung: Verwechsle das Fach nicht mit einem ähnlichen (z. B. Geschichte ≠ Europa). Ist der Teststoff unklar oder fehlt Material, frag mich zuerst, statt zu raten.
 Prüfe jede Lösung, Jahreszahl und Definition ein zweites Mal gegen die Quellen.
 
@@ -1197,7 +1197,7 @@ ZUERST NACHFRAGEN – noch NICHTS erstellen oder speichern:
 Geh alle Ordner oben (1–5) zu diesem Fach durch, bei Schulmaterial ALLE Fotos und Texte, und schreib mir dann grob in einer Liste, was du verstanden hast:
 - Fach und Prüfung (Art, Datum)
 - Teststoff: welche Themen drankommen (Stichworte)
-- Lehrkraft (aus Lehrer\\): Aufgabenstil, Operatoren, worauf sie Wert legt, meine Strategie – ohne Namen, ohne Wertung der Person
+- Lehrkraft (aus Lehrer/): Aufgabenstil, Operatoren, worauf sie Wert legt, meine Strategie – ohne Namen, ohne Wertung der Person
 - Schulalltag: was wir zuletzt gemacht haben, was ich nicht verstanden habe, mein Verständnis 🟢🟡🔴
 - Schulmaterial: welche Fotos/Arbeitsblätter es gibt und worum es darin grob geht (je 1 Zeile)
 - Über mich: was ich schon kann, meine Fehlerarten, was ich üben soll
@@ -1207,18 +1207,20 @@ Geh alle Ordner oben (1–5) zu diesem Fach durch, bei Schulmaterial ALLE Fotos 
 Frag mich dann: „Stimmt das so?“ und warte auf meine Antwort.
 Erst wenn ich „okay“ schreibe, erstellst und speicherst du das Lernpaket. Schreibe ich eine Korrektur, passe die Liste an und frag noch einmal.
 
-Speichere das Ergebnis (erst nach meinem „okay“) als:
-C:\\KI\\Claude Speicher\\Lernpakete\\${name}\\${ord}\\Lernpaket.md
+Speichere das Ergebnis (erst nach meinem „okay“) in Supabase (Tabelle public.dateien) mit diesem pfad:
+Lernpakete/${name}/${ord}/Lernpaket.md
 genau in diesem Format (iQ school liest es – Überschriften nicht ändern):
 
 ${LP_FORMAT}
 
 Umfang: 8–15 Folien, 3–6 Themen fürs Leere Blatt, Probetest 1 und 2 mit je 5–8 Aufgaben im Stil der Lehrkraft (Dauer wie die echte Prüfung), 10–25 Begriffe, 5–10 Warum-Fragen (nach Ursache, Zweck oder Folge fragen – keine reinen Fakten-Abfragen).
 ${LP_MC_REGELN}
-Erstelle danach im selben Ordner eine interaktive Präsentation:
-C:\\KI\\Claude Speicher\\Lernpakete\\${name}\\${ord}\\Praesentation.html
+Erstelle danach im selben Ordner eine interaktive Präsentation, pfad:
+Lernpakete/${name}/${ord}/Praesentation.html
 ${LP_PRAES_REGELN}
 Die Folien im Lernpaket.md (## Folien) bleiben als kurze Textfassung.
+
+So speicherst du (ein Aufruf je Datei, Texte in $txt$ … $txt$ einschließen): insert into public.dateien (pfad, inhalt, stand) values ($txt$PFAD$txt$, $txt$INHALT$txt$, now()) on conflict (pfad) do update set inhalt = excluded.inhalt, stand = now(); Danach den Eintrag noch einmal lesen und prüfen, ob er vollständig ist. Sonst nichts ändern oder löschen.
 
 Zum Schluss: Sag mir in 5 Zeilen, welche Quellen du verwendet hast und was gefehlt hat.`}
 async function lpBestellen(fk){const anw=lpAnweisung(fk),kop=await kopieren(anw),link=String(S.einst.claudeLinkLernen||'').trim(),ok=/^https:\/\/claude\.ai\//.test(link);
@@ -1346,14 +1348,15 @@ function lpPraesHtml(P){if(LP_HTML[P.id]){lpSchrittSetzen(P.id,'folien');
   return ''}
 function lpPraesBinden(P){const f=$('#lpPraes');if(f&&LP_HTML[P.id])f.srcdoc=lpPraesSicher(LP_HTML[P.id]);
   if($('#lpVoll'))$('#lpVoll').onclick=()=>{try{f.requestFullscreen()}catch(e){}};lpZoomBinden(f)}
-function lpPraesAnweisung(P){const ordner=String(P.pfad||'').replace(/\/[^/]+$/,'').replace(/\//g,'\\');
+function lpPraesAnweisung(P){const ordner=String(P.pfad||'').replace(/\/[^/]+$/,'');
   return `iQ school – Präsentation nachbestellen
 Fach: ${fachInfo(P.fach).name}
-Lernpaket: C:\\KI\\Claude Speicher\\${ordner}\\Lernpaket.md
+Lernpaket (Supabase, Tabelle public.dateien, pfad): ${ordner}/Lernpaket.md
 
-Lies dieses Lernpaket und dazu die Quellen in C:\\KI\\Claude Speicher (Schulalltag, Schulmaterial, über mich, Aufgabenstil der Lehrkraft).
-Erstelle daraus eine interaktive Präsentation und speichere sie als:
-C:\\KI\\Claude Speicher\\${ordner}\\Praesentation.html
+Lies dieses Lernpaket und dazu die Quellen in Supabase (über den Supabase-Konnektor, Tabelle public.dateien: pfad beginnt mit Schulalltag/, Schulmaterial/, über mich/ bzw. Lehrer/ für den Aufgabenstil der Lehrkraft; Fotos liegen als .txt vor).
+Erstelle daraus eine interaktive Präsentation und speichere sie in Supabase mit diesem pfad:
+${ordner}/Praesentation.html
+So speicherst du (ein Aufruf je Datei, Texte in $txt$ … $txt$ einschließen): insert into public.dateien (pfad, inhalt, stand) values ($txt$PFAD$txt$, $txt$INHALT$txt$, now()) on conflict (pfad) do update set inhalt = excluded.inhalt, stand = now(); Danach den Eintrag noch einmal lesen und prüfen, ob er vollständig ist. Sonst nichts ändern oder löschen.
 ${LP_PRAES_REGELN}
 ${LP_MC_REGELN}
 Sonst nichts im Ordner ändern. Zum Schluss: kurz sagen, welche Folien und Interaktionen drin sind.`}
@@ -1393,15 +1396,15 @@ function lpVersionen(alle){S.lpInhalt=S.lpInhalt||{};S.lpVerworfen=S.lpVerworfen
       S.lpVerworfen[E.id]=S.lpVerworfen[E.id]||{datum:heute(),grund:'ersetzt'};delete S.lpErsetzen[P.fach];S.lpNeuMeld[P.fach]=P.id}
     if(!alt||!(S.lpSystem||{})[P.id])lsVon(P);S.lpInhalt[P.id]=P.inhalt})}
 const lpNaechstePruef=fk=>S.termine.filter(x=>x.fach===fk&&x.datum>=heute()&&PRUEF_MIN[x.art]).sort((a,b)=>a.datum<b.datum?-1:1)[0];
-const lpOrdnerWin=P=>'C:\\KI\\Claude Speicher\\'+String(P.pfad||'').replace(/\/[^/]+$/,'').replace(/\//g,'\\');
+const lpOrdnerWin=P=>String(P.pfad||'').replace(/\/[^/]+$/,'');
 function lpAnweisung(fk,ers){let t=lpAnweisung0(fk);if(!ers)return t;const P=ers.P,ord=lpOrdnerWin(P);
-  t=t.replace(/C:\\KI\\Claude Speicher\\Lernpakete\\[^\\\n]+\\[^\\\n]+\\/g,ord.replace(/\$/g,'$$$$')+'\\')
+  t=t.replace(/Lernpakete\/[^\/\n]+\/[^\/\n]+\//g,ord.replace(/\$/g,'$$$$')+'/')
    .replace('iQ school – Lernpaket bestellen','iQ school – Lernpaket NEU erstellen (ersetzt das alte)');
   const block=`ERSETZEN: Mein bisheriges Lernpaket hat mir nicht gepasst:
-${ord}\\Lernpaket.md
+${ord}/Lernpaket.md
 Was nicht gepasst hat: ${String(ers.fb||'').trim()||'– nichts dazugeschrieben: lies das alte Paket und mach es deutlich besser –'}
 Lies das alte Lernpaket zuerst, damit du weißt, was du anders machen sollst. Erstelle dann ein komplett neues
-und speichere es am SELBEN Ort: Lernpaket.md (und Praesentation.html) überschreiben. Leg keinen zweiten Ordner an.
+und speichere es am SELBEN pfad: Lernpaket.md (und Praesentation.html) überschreiben (insert … on conflict (pfad) do update). Leg keinen zweiten Ordner an und lösch nichts.
 
 `;return t.replace(/\n\n/,'\n\n'+block)}
 function lpKopiertMeld(anw,kop,ok,was){return `${was} ${kop?'kopiert':'unten markieren und kopieren'}. ${ok?'Claude ist offen:':'Öffne dein Claude-Projekt <b>Lernen</b>,'} neuer Chat, <b>Strg+V</b>. Sobald Claude fertig ist, erscheint das neue Lernpaket hier von selbst.${ok?'':' <span class="mut">(Link zum Projekt Lernen unter ⚙ Optionen → Claude &amp; Fokus eintragen.)</span>'}${kop?'':`<textarea rows="8" style="width:100%" readonly>${esc(anw)}</textarea>`}`}
@@ -1411,7 +1414,7 @@ async function lpNeuBestellen(id,fb){const P=lpGet(id);if(!P)return;const anw=lp
   const m=$('#lpMeld');if(m)m.innerHTML='🔄 '+lpKopiertMeld(anw,kop,ok,'Neu-Bestellung')}
 function lpWeg(id){const P=lpGet(id);if(!P)return;S.lpVerworfen=S.lpVerworfen||{};S.lpVerworfen[id]={datum:heute(),grund:'gelöscht'};
   if(S.lpErsetzen&&S.lpErsetzen[P.fach]&&S.lpErsetzen[P.fach].id===id)delete S.lpErsetzen[P.fach];sp();malen();
-  const m=$('#lpMeld');if(m)m.innerHTML=`🗑 „${esc(P.titel)}“ ist aus der App gelöscht. <button class="klein" data-lpundo="${esc(id)}">↩ Rückgängig</button><br><span class="mut">Die Datei bleibt im Ordner (${esc(lpOrdnerWin(P))}) – die App löscht dort nie etwas. Du kannst den Ordner im Explorer selbst löschen, musst aber nicht.</span>`}
+  const m=$('#lpMeld');if(m)m.innerHTML=`🗑 „${esc(P.titel)}“ ist aus der App gelöscht. <button class="klein" data-lpundo="${esc(id)}">↩ Rückgängig</button><br><span class="mut">Die Dateien bleiben in Supabase (${esc(lpOrdnerWin(P))}) – die App löscht dort nie etwas. Du kannst sie in Supabase unter Table Editor → dateien selbst löschen, musst aber nicht.</span>`}
 function lpZurueckholen(id){const P=lpGet(id);if(S.lpVerworfen)delete S.lpVerworfen[id];if(P&&S.lpErsetzen&&S.lpErsetzen[P.fach]&&S.lpErsetzen[P.fach].id===id)delete S.lpErsetzen[P.fach];sp();malen()}
 // Knöpfe unter einem vorhandenen Lernpaket
 function lpNeuKnoepfe(P,fk){const t=lpNaechstePruef(fk),anders=t&&P.pruefDatum&&t.datum!==P.pruefDatum;

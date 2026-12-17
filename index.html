@@ -265,7 +265,7 @@ let S;const WAR_LEER=(()=>{try{return !localStorage.getItem(KEY)}catch(e){return
 S=S||{};S.einst=Object.assign(JSON.parse(JSON.stringify(D.voreinstellungen)),S.einst||{});D.voreinstellungen.faecher.forEach(f=>{const x=S.einst.faecher.find(y=>y.kurz===f.kurz);if(!x)S.einst.faecher.push(JSON.parse(JSON.stringify(f)));else{if(x.gruppe===undefined)x.gruppe=f.gruppe;if(!x.wege)x.wege=f.wege}});if(!S.einst.phVar)S.einst.phVar='V8'; {const o=S.einst.faecher.findIndex(y=>y.kurz==='NAWI');if(o>=0){const alt=S.einst.faecher.splice(o,1)[0];if(alt.aktiv){const c=S.einst.faecher.find(y=>y.kurz==='NAWI-CH');if(c){S.einst.faecher.filter(y=>y.gruppe===c.gruppe).forEach(y=>y.aktiv=false);c.aktiv=true}}} ['aufgaben','noten','termine','protokoll'].forEach(k=>(S[k]||[]).forEach(x=>{if(x&&x.fach==='NAWI')x.fach='NAWI-CH'}))}
 S.aufgaben=S.aufgaben||[];S.noten=S.noten||[];S._v=Math.max(S._v||1,2);S.themen=S.themen||{};S.termine=S.termine||[];S.lp=S.lp||{};S.diag=S.diag||{};S.lehrer=S.lehrer||{};S.wuensche=S.wuensche||[];
 const sp=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}spiegeln();abgleichBald();hueBald()};
-const FACH=()=>S.einst.faecher.filter(f=>f.aktiv); const LERNFACH={'NAWI-CH':'CH','NAWI-PH':'PH'};
+const FACH=()=>S.einst.faecher.filter(f=>f.aktiv); const fNawi=f=>f==='NAWI'?((S.einst.faecher.find(x=>x.aktiv&&/^NAWI-/.test(x.kurz))||{}).kurz||'NAWI-CH'):f; const LERNFACH={'NAWI-CH':'CH','NAWI-PH':'PH'};
 const LP=k=>(D.lehrplan[k]||[]).filter(z=>!z.var||z.var===(S.einst.phVar||'V8'));
 const fachInfo=k=>S.einst.faecher.find(f=>f.kurz===k)||{kurz:k,name:k,farbe:'#5d6b85',abgabe:'',hinweis:''};
 const chip=k=>{const f=fachInfo(k);return `<span class="fach" style="background:${esc(f.farbe)}">${esc(f.kurz)}</span>`};
@@ -1468,10 +1468,10 @@ const VERST_MAX=60;// gesamt: 30 min Portion 2 Tage vorher + 30 min letzte Wiede
 function pruefGesamt(t,fk){const g=r5(PRUEF_MIN[t.art]*fk),v=verstLage(t.fach,t.datum);return v&&v.gruen?Math.min(g,VERST_MAX-30):g}
 
 // ---------- 2 Tagesablauf: Vergangenes bleibt, Jetzt-Linie ----------
-var PLAN_AB=null;
-function planZusammen(F,h){const j=laborJetztMin(),alt=(F.P.bloecke||[]),lauf=alt.filter(b=>b.von<j&&b.bis>j),cut=Math.ceil(Math.max(j,...lauf.map(b=>b.bis))/5)*5;
+var PLAN_AB=null; const SCHUL_TYP=['schule','weg'];
+function planZusammen(F,h){const j=laborJetztMin(),alt=(F.P.bloecke||[]),lauf=alt.filter(b=>b.von<j&&b.bis>j&&!SCHUL_TYP.includes(b.typ)),cut=Math.ceil(Math.max(j,...lauf.map(b=>b.bis))/5)*5;
   let P;PLAN_AB=cut;try{P=planeMitVorschau(h,leerVirt())}finally{PLAN_AB=null}
-  const behalten=alt.filter(b=>b.von<cut).map(b=>Object.assign({},b)),neuB=P.bloecke.filter(b=>b.von>=cut),neuK=new Set(neuB.filter(b=>TODO_TYPEN.includes(b.typ)).map(blockKey));
+  const behalten=alt.filter(b=>b.von<cut&&!SCHUL_TYP.includes(b.typ)).map(b=>Object.assign({},b)),neuB=P.bloecke.filter(b=>b.von>=cut||SCHUL_TYP.includes(b.typ)),neuK=new Set(neuB.filter(b=>TODO_TYPEN.includes(b.typ)).map(blockKey));
   behalten.forEach(b=>{if(TODO_TYPEN.includes(b.typ)&&b.bis<=j&&!istErl(h,blockKey(b))&&neuK.has(blockKey(b)))b.verschoben=true});
   P.bloecke=behalten.concat(neuB).sort((a,b)=>a.von-b.von||a.bis-b.bis);
   P.luecken=(F.P.luecken||[]).filter(l=>l.von<cut).map(l=>({von:l.von,bis:Math.min(l.bis,cut)})).concat((P.luecken||[]).filter(l=>l.bis>cut).map(l=>({von:Math.max(l.von,cut),bis:l.bis})));
@@ -1506,7 +1506,7 @@ function grunddatenAnwenden(L){const x=(L||[]).find(f=>/^über mich\/iq_grunddat
   const E=S.einst;
   // Stundenplan
   if(G.stundenplan&&Array.isArray(G.stundenplan.zeiten)){const tage={1:{},2:{},3:{},4:{},5:{}};
-    Object.entries(G.stundenplan.tage||{}).forEach(([t,st])=>{const w=GD_TAG[t.slice(0,2).toLowerCase()];if(w==null)return;tage[w]={};Object.entries(st||{}).forEach(([n,f])=>{if(f)tage[w][String(+n)]=String(f)})});
+    Object.entries(G.stundenplan.tage||{}).forEach(([t,st])=>{const w=GD_TAG[t.slice(0,2).toLowerCase()];if(w==null)return;tage[w]={};Object.entries(st||{}).forEach(([n,f])=>{if(f)tage[w][String(+n)]=String(fNawi(f))})});
     S.stundenplan={raster:G.stundenplan.zeiten.map(z=>[String(z[0]),String(z[1])]),tage,angepasst:true,quelle:'iQ_Grunddaten.json'};
     const r=S.stundenplan.raster;if(r.length){E.schuleVon=r[0][0]}}
   // Fächer
@@ -1832,7 +1832,7 @@ function vAufgaben(){
 
 // ---------- PLAN: Stundenplan + Kalender (Tag · Woche · Monat · Jahr) ----------
 const RASTER_STD=[['08:00','08:50'],['08:55','09:45'],['10:00','10:50'],['10:55','11:45'],['11:50','12:40'],['12:45','13:35'],['13:40','14:30'],['14:35','15:25'],['15:30','16:20'],['16:25','17:15']];
-S.stundenplan=S.stundenplan||{raster:RASTER_STD,tage:{1:{},2:{},3:{},4:{},5:{}},angepasst:false};S.stunden=S.stunden||[];S.untis=S.untis||{};
+S.stundenplan=S.stundenplan||{raster:RASTER_STD,tage:{1:{},2:{},3:{},4:{},5:{}},angepasst:false}; Object.values(S.stundenplan.tage||{}).forEach(t=>Object.keys(t||{}).forEach(n=>{if(t[n]==='NAWI')t[n]=fNawi('NAWI')}));S.stunden=S.stunden||[];S.untis=S.untis||{};
 let ansicht='woche', fokus=heute(), spEdit=false;
 const WT=['So','Mo','Di','Mi','Do','Fr','Sa'], MON=['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const dt=d=>new Date(d+'T12:00:00'), iso=x=>x.toISOString().slice(0,10);
@@ -1841,7 +1841,7 @@ const montag=d=>{const x=dt(d);const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w)
 const freiAm=d=>((D.schulfrei||{}).zeitraeume||[]).find(z=>z.von<=d&&d<=z.bis);
 function eintraegeAm(d){const wd=dt(d).getDay();const rs=S.stundenplan.raster;
   const dat=S.stunden.filter(s=>s.datum===d);const fr=freiAm(d);
-  const plan=fr&&!dat.length?[]:dat.length?dat.map(s=>({von:s.von,bis:s.bis,fach:s.fach,titel:s.titel,entfall:s.entfall})):Object.entries(S.stundenplan.tage[wd]||{}).filter(([,f])=>f).map(([n,f])=>({von:(rs[n-1]||['',''])[0],bis:(rs[n-1]||['',''])[1],fach:f,nr:+n}));
+  const plan=fr&&!dat.length?[]:dat.length?dat.map(s=>({von:s.von,bis:s.bis,fach:s.fach,titel:s.titel,entfall:s.entfall})):Object.entries(S.stundenplan.tage[wd]||{}).filter(([,f])=>f).map(([n,f])=>({von:(rs[n-1]||['',''])[0],bis:(rs[n-1]||['',''])[1],fach:fNawi(f),nr:+n}));
   return {plan:plan.sort((a,b)=>a.von<b.von?-1:1),termine:(fr?[{id:'frei-'+d,frei:true,art:'frei',fach:'',datum:d,text:fr.name}]:[]).concat(S.termine.filter(t=>t.datum===d)),aufgaben:S.aufgaben.filter(a=>a.bis===d)}}
 const terminFarbe=a=>({frei:'#2fa37a',schularbeit:'#ff5468',test:'#ff9f1c',mündlich:'#b99bff',referat:'#15a4c9'})[a]||'#8fa1b2';
 function fachAusTitel(t){return S.einst.faecher.slice().sort((a,b)=>(/^NAWI-/.test(b.kurz)?1:0)-(/^NAWI-/.test(a.kurz)?1:0)).find(f=>new RegExp('(^|[^A-Za-zÄÖÜäöü])('+[f.kurz,...(f.alias||[])].map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')([^A-Za-zÄÖÜäöü]|$)','i').test(t)||t.toLowerCase().includes(f.name.toLowerCase()))}

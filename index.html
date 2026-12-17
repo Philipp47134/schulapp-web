@@ -435,17 +435,12 @@ async function ordnerEinmal(files){const L=[];const nurCS=files.some(f=>/claude 
 async function ordnerTrennen(){ORD.handle=null;ORD.ok=false;ORD.sig='';ORD.dateien={};await ordnerIDB('del');S.ordnerName='';sp();vOrdner()}
 async function ordnerStart(){if(laborStore().leerStart){laborSet('leerStart',false);leerLaden();return}
   if(S.ordnerModus==='beispiel'){ordnerAuswerten(beispielListe());return}S.ordnerModus='echt';if(await dienstPruefen()){await dienstLesen(true);return}
-  const h=istOpera()?null:await ordnerIDB('get');if(h){ORD.handle=h;if(await ordnerZugriff(false))await ordnerEchtLesen(true);else ordnerNeuMalen()}}
+  }
 function ordnerWaechter(){if(!laborFlag('ordner'))return;if(S.ordnerModus==='beispiel'){if(!S.ordner||!S.ordnerStand||ordnerHash()===S.ordnerStand.hash)return;
     const alt=S.ordnerStand.dateien||{},neu=Object.fromEntries(S.ordner.map(f=>[f.name,kurzHash(f.inhalt)])),ge=Object.keys(neu).filter(n=>alt[n]!==neu[n]).map(n=>n.split('/').pop());
     ordnerImport();protoMeldung=`📁 Beispiel-Ordner geändert (${ge.join(', ')}) – To-Do um ${uhrJetzt()} neu berechnet.`;ordnerNeuMalen();return}
   if(++ORD.takt%2!==0)return;if(DIENST.da)dienstLesen(false);else if(ORD.handle)ordnerEchtLesen(false)}
-function ordnerHinweisHtml(){if(S.ordnerModus==='beispiel')return '';if(DIENST.da||(ORD.handle&&ORD.ok))return '';
-  if(istOpera())return `<div class="karte" style="border-left:6px solid var(--cyan)"><b>📁 Ordner „Claude Speicher“</b><br><span class="mut">Opera erlaubt Webseiten keinen Ordnerzugriff. Einmal im Prototyp-Ordner „Autostart einrichten“ doppelklicken und die App über „iQ school öffnen“ starten – dann liest der Dienst den Ordner und Änderungen kommen von selbst.</span>
-  <div class="reihe" style="margin-top:6px"><button class="klein" data-oeinmal="1">Ordner einmal einlesen</button></div></div>`;
-  return `<div class="karte" style="border-left:6px solid var(--cyan)"><b>📁 ${ORD.handle?'Ordner-Zugriff bestätigen':'Ordner „Claude Speicher“ verbinden'}</b><br><span class="mut">${ORD.handle?'Nach jedem Neustart fragt der Browser einmal nach – das ist Browser-Sicherheit und lässt sich in der App nicht abschalten. Ohne Nachfragen: „Autostart einrichten“.':'Ohne Nachfragen: einmal „Autostart einrichten“ doppelklicken, dann die App immer über „iQ school öffnen“ starten.'}</span>
-  <div class="reihe" style="margin-top:6px"><button class="haupt" data-ogo="1">${ORD.handle?'Zugriff erlauben':'Jetzt verbinden'}</button><button class="klein" data-oeinmal="1">Ordner einmal einlesen</button></div></div>`}
-// --- Reiter „Ordner“ ---
+function ordnerHinweisHtml(){return ''}
 function ordnerWasHtml(){const h=heute(),E=S.einschaetzung||{},fs=[...new Set(Object.keys(E).concat(Object.keys(S.material||{}),Object.keys(S.lehrerstilO||{})))];
   const kommend=S.termine.filter(t=>t.datum>=h&&['schularbeit','test','mündlich'].includes(t.art)).sort((a,b)=>a.datum<b.datum?-1:1);
   const hue=S.aufgaben.filter(a=>a.quelle==='ordner'&&a.status!=='erledigt');
@@ -460,27 +455,8 @@ function ordnerWasHtml(){const h=heute(),E=S.einschaetzung||{},fs=[...new Set(Ob
     return `<div class="pqz"><span class="mut" style="min-width:64px">${esc(fmtD(p.datum))}</span><span style="flex:1">${p.verst?(p.verst<=2?'🟢':p.verst<=3?'🟡':'🔴')+' ':''}${chip(p.fach)} ${esc(p.themen.join(', ')||'–')}${p.unklar?` <b style="color:var(--orange)">· unklar: ${esc(p.unklar)}</b>`:''}</span><span class="mut">${n} Karten</span>${n?`<button class="klein" data-lern="${esc(p.fach)}">lernen</button>`:''}</div>`}).join('')||'<p class="mut">Noch kein Protokoll.</p>'}
   ${(S.eingang||[]).length?`<h3>📨 An Claude geschickt</h3>${S.eingang.slice(0,15).map(e=>`<div class="pqz"><span style="min-width:70px">${e.status==='erledigt'?'✔ erledigt':'⏳ offen'}</span><span style="flex:1">${esc(e.text)}</span><span class="mut">${esc(e.datum)}</span></div>`).join('')}`:''}
   <h3>Lehrerstil <span class="mut" style="font-size:13px">(nur Aufgabenformate und deine Strategie – R-35)</span></h3>${Object.entries(S.lehrerstilO||{}).map(([f,s])=>`<div class="pqz"><span style="flex:1">${chip(f)} ${s.woerter.length?'Operatoren: '+esc(s.woerter.join(', ')):'Formate erkannt'} <span class="mut">· ${s.strategie.length} Strategie-Punkte</span></span></div>`).join('')||'<p class="mut">Noch keine Lehrereinschätzung.</p>'}`}
-function vOrdner(){const I=S.ordnerInfo,bsp=S.ordnerModus==='beispiel';
-  const status=bsp?`<div class="warn"><b>Beispiel-Ordner (Labor).</b> Erfundene Daten im echten Format. Zurück zu deinem Ordner: Labor → „Echten Ordner verwenden“.</div>`
-   :DIENST.da?`<div class="karte" style="border-left:6px solid var(--ok)"><b>✔ Verbunden über den Versuch-Dienst</b> mit „${esc(DIENST.name||'Claude Speicher')}“ – funktioniert in jedem Browser. Ändert sich eine Datei (auch durch Claude), merkt die App das nach wenigen Sekunden.<div class="reihe" style="margin-top:6px"><button class="klein haupt" id="oJetzt">Jetzt neu einlesen</button></div></div>`
-   :ORD.handle&&ORD.ok?`<div class="karte" style="border-left:6px solid var(--ok)"><b>✔ Verbunden</b> mit „${esc(S.ordnerName||ORD.handle.name)}“ – nur lesen. Der Wächter schaut alle 6 Sekunden nach Änderungen.<div class="reihe" style="margin-top:6px"><button class="klein haupt" id="oJetzt">Jetzt neu einlesen</button><button class="klein" id="oTrenn">Ordner trennen</button></div></div>`
-   :ORD.handle?`<div class="karte" style="border-left:6px solid var(--cyan)"><b>Zugriff bestätigen</b> – der Browser fragt nach jedem Neustart einmal (Browser-Sicherheit). Ohne Nachfragen: einmal „Autostart einrichten“ doppelklicken und die App über „iQ school öffnen“ starten.<div class="reihe" style="margin-top:6px"><button class="haupt" data-ogo="1">Zugriff erlauben</button><button class="klein" data-oeinmal="1">Ordner einmal einlesen</button><button class="klein" id="oTrenn">Ordner trennen</button></div></div>`
-   :`<div class="karte" style="border-left:6px solid var(--cyan)"><b>Ordner verbinden</b><br><span class="mut">Wähle <code>C:\\KI\\Claude Speicher</code>. Die App liest nur – sie ändert und löscht nichts.${ordnerTechnik().api?'':istOpera()?' Opera erlaubt keinen Ordnerzugriff – nimm den Dienst (siehe unten) oder „Ordner einmal einlesen“.':' Dieser Browser kann den Ordner nur einmal einlesen (ohne automatisches Aktualisieren) – am PC Chrome, Edge oder den Dienst verwenden.'}</span><div class="reihe" style="margin-top:6px"><button class="haupt" data-ogo="1">Ordner verbinden</button><button class="klein" data-oeinmal="1">Ordner einmal einlesen</button></div>
-   <p class="mut" style="font-size:13px;margin-bottom:0"><b>Nie mehr nachfragen:</b> im Prototyp-Ordner einmal <b>„Autostart einrichten“</b> doppelklicken und die App danach immer über <b>„iQ school öffnen“</b> (<code>http://127.0.0.1:8766</code>) starten. Dann liest der Dienst den Ordner – der Browser fragt nie mehr „Dateien ansehen?“, und Änderungen kommen automatisch.<br><b>Verbinden</b> = App merkt Änderungen selbst (Chrome/Edge am PC – in Opera nur über den Dienst). Nach der Auswahl fragt der Browser „Dateien ansehen?“ → <b>Dateien ansehen</b> wählen.<br><b>Einmal einlesen</b> = geht in jedem Browser, aktualisiert sich aber nicht selbst. Chrome sagt dabei „hochladen“ – die Dateien bleiben trotzdem auf deinem PC.</p></div>`;
-  $('#inhalt').innerHTML=`<h2>📁 Ordner „Claude Speicher“</h2>${status}<input type="file" id="oPick" webkitdirectory multiple hidden>
-  <p class="mut" id="oStatus">${esc(protoMeldung||(I?`Zuletzt eingelesen ${new Date(I.zeit).toLocaleTimeString('de-AT').slice(0,5)} · ${I.n} Dateien (${I.texte} Texte, ${I.fotos} Fotos)`:'Noch nicht eingelesen.'))}</p>
-  ${I&&I.aktiviert&&I.aktiviert.length?`<p class="mut">Automatisch eingeschaltet, weil im Ordner vorhanden: ${I.aktiviert.map(chip).join(' ')}</p>`:''}
-  ${(()=>{const T=ordnerTechnik();return `<details class="karte" style="padding:8px 12px" ${ORD_LOG.length&&!(ORD.handle&&ORD.ok)?'open':''}><summary><b>Technik-Check</b> <span class="mut">(falls etwas nicht geht – schick mir diese Zeilen)</span></summary>
-   <div class="mut" style="font-size:13px;line-height:1.5">Browser: ${esc(T.browser)} · Ordnerzugriff möglich: ${T.api?'ja':'nein'} · sicherer Kontext: ${T.sicher?'ja':'nein'} · Vorschau/Rahmen: ${T.rahmen?'JA – bitte direkt im Browser öffnen':'nein'} · Adresse: ${esc(T.adresse)}<br>
-   Versuch-Dienst: ${DIENST.da?'ja':'nein'} · Verbunden: ${ORD.handle?'„'+esc(ORD.handle.name)+'“':'nein'} · Lesezugriff: ${ORD.ok?'ja':'nein'}${ORD_LOG.length?'<br><b>Letzte Schritte:</b><br>'+ORD_LOG.map(esc).join('<br>'):''}</div></details>`})()}
-  <p class="mut">🔒 Bleibt auf diesem Gerät. Namen von Lehrkräften werden nicht übernommen, Fotos nicht geöffnet, aus Lehrereinschätzungen nur Aufgabenstil und deine Strategie (R-13, R-35).</p>
-  ${I||bsp?`<h2>Was die App daraus macht</h2><div id="oWas">${ordnerWasHtml()}</div>`:''}<div id="uePr">${UE?uebungHtml():''}</div>
-  ${bsp?`<h3>Beispiel-Dateien bearbeiten</h3>${S.ordner.map((f,i)=>`<details class="karte" style="padding:8px 12px"><summary><b>${esc(f.name)}</b></summary><textarea data-otext="${i}" rows="${Math.min(12,f.inhalt.split('\n').length+1)}" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:13px;margin-top:6px">${esc(f.inhalt)}</textarea><div class="reihe"><button class="klein haupt" data-osave="${i}">Speichern</button><span class="mut" data-ohint="${i}"></span></div></details>`).join('')}`
-   :I?`<details><summary class="mut">Gelesene Dateien (${I.dateien.length})</summary>${I.dateien.map(d=>`<div class="pqz" style="font-size:13px"><span style="flex:1">${esc(d.p)}</span><span class="mut">${esc(new Date(d.g).toLocaleString('de-AT').slice(0,-3))}</span></div>`).join('')}</details>`:''}`;
-  protoBinden(vOrdner);ordnerBinden()}
-function ordnerBinden(){document.querySelectorAll('[data-oeinmal]').forEach(b=>b.onclick=()=>ordnerPickerEinmal());document.querySelectorAll('[data-ogo]').forEach(b=>b.onclick=async()=>{if(ORD.handle){ordLog('Zugriff erlauben getippt');if(await ordnerZugriff(true)){protoMeldung='📁 Lese Ordner …';ordnerNeuMalen();await ordnerEchtLesen(true)}else{ordLog('Lesezugriff weiter: nein');protoMeldung='📁 Der Browser hat keinen Lesezugriff gegeben. Nimm „Ordner einmal einlesen“ oder verbinde den Ordner neu.';ordnerNeuMalen()}}else ordnerVerbinden()});
-  if($('#oPick'))$('#oPick').onchange=e=>{if(e.target.files.length)ordnerEinmal([...e.target.files])};
-  if($('#oJetzt'))$('#oJetzt').onclick=()=>DIENST.da?dienstLesen(true):ordnerEchtLesen(true);if($('#oTrenn'))$('#oTrenn').onclick=ordnerTrennen}
+function vOrdner(){tab='heute';malen()}
+function ordnerBinden(){}
 // Prüfhilfe für Browser-Tests (Ordner-Attrappe einsetzen)
 function protoOrdnerTest(h){ORD.handle=h;ORD.sig='';ORD.dateien={};S.ordnerModus='echt';return ordnerEchtLesen(true)}
 function protoOrdnerLoesen(){ORD.handle=null;ORD.ok=false;ORD.sig='';ORD.dateien={}}
@@ -819,7 +795,7 @@ function planHeuteFix(){const h=heute(),Q=planQuelle(h),q=Object.values(Q).join(
   const frisch=planeMitVorschau(h,leerVirt()),schB=pl=>((pl&&pl.bloecke)||[]).find(b=>b.typ==='schule'),s0=F&&F.P?schB(F.P):null,s1=schB(frisch),
     schuleAnders=!!s0!==!!s1||(s0&&s1&&(s0.von!==s1.von||s0.bis!==s1.bis)),regelnAnders=!!(F&&F.teile&&F.teile.regeln!==Q.regeln);
   const P=F&&F.d===h&&F.P&&!schuleAnders&&!regelnAnders?planZusammen(F,h):frisch;let grund='erster Plan heute';
-  if(F&&F.d===h&&F.teile){const T=F.teile;grund=Q.hand!==T.hand?'von dir neu geplant':Q.daten!==T.daten?'Ordner/Einträge haben sich geändert':Q.laenger!==T.laenger?'Lernzeit geändert':Q.regeln!==T.regeln?'Einstellungen/Gewohnheiten geändert':'Labor geändert'}
+  if(F&&F.d===h&&F.teile){const T=F.teile;grund=Q.hand!==T.hand?'von dir neu geplant':Q.daten!==T.daten?'Daten haben sich geändert':Q.laenger!==T.laenger?'Lernzeit geändert':Q.regeln!==T.regeln?'Einstellungen/Gewohnheiten geändert':'Labor geändert'}
   S.planFix={d:h,q,teile:Q,P,zeit:zuZeit(laborJetztMin()),grund};planFixSpeichern();return P}
 function tagesplan(d){const h=heute();if(d===h)return planHeuteFix();
   const k=Object.values(planQuelle(h,true)).join('|')+'|'+kurzHash(JSON.stringify([S.planDone,S.lpSchritte,S.lpBestellt]))+'|'+((S.planFix||{}).q||'');
@@ -830,7 +806,7 @@ function tagesplan(d){const h=heute();if(d===h)return planHeuteFix();
 function planFreiNoch(P,d){if(d!==heute())return P.freizeit;const j=laborJetztMin();return (P.luecken||[]).reduce((s,l)=>s+Math.max(0,l.bis-Math.max(l.von,j)),0)}
 function planFixZeile(d){if(d!==heute())return '';const F=S.planFix;if(!F||F.d!==d)return '';const j=laborJetztMin();
   const hinten=(F.P.bloecke||[]).filter(b=>TODO_TYPEN.includes(b.typ)&&b.bis<=j&&!istErl(d,blockKey(b))).length;
-  return `<div class="reihe" style="gap:8px;align-items:center;margin:0 0 8px;font-size:13px"><span class="mut" style="flex:1;min-width:200px">📌 Plan fix seit ${esc(F.zeit)} <span title="Grund">(${esc(F.grund)})</span>. Abhaken ändert nichts – neu geplant wird nur, wenn sich der Ordner ändert.</span><button class="klein" data-planneu="1">🔄 Neu planen</button></div>
+  return `<div class="reihe" style="gap:8px;align-items:center;margin:0 0 8px;font-size:13px"><span class="mut" style="flex:1;min-width:200px">📌 Plan fix seit ${esc(F.zeit)} <span title="Grund">(${esc(F.grund)})</span>. Abhaken ändert nichts – neu geplant wird nur, wenn sich Daten in Supabase ändern.</span><button class="klein" data-planneu="1">🔄 Neu planen</button></div>
   ${hinten?`<p style="margin:0 0 8px;font-size:13px;color:var(--cyan)">⏰ ${hinten} ${hinten===1?'Block ist':'Blöcke sind'} schon vorbei und nicht abgehakt. Hinterher? „🔄 Neu planen“ verteilt den Rest ab jetzt.</p>`:''}`}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-planneu]');if(!b)return;S.planNeu=(S.planNeu||0)+1;planFixSpeichern();malen()});
 // ===================== Ende FESTER TAGESPLAN =====================
@@ -953,7 +929,7 @@ const LAB_SCHALTER=[
   ['gewohnheiten',true,'Gewohnheiten','Laufen, Lesen … fix oder flexibel einplanen.'],
   ['vorschau',true,'Vorausschauen (2 Tage)','Ist morgen oder übermorgen zu voll, zieht die App Arbeit auf heute vor.'],
   ['einschaetzung',true,'Lernzeit nach Verständnis und Note','Aus Schulalltag (🟢🟡🔴) und letzter Note: schwächere Fächer bekommen mehr Zeit (×0,6 bis ×1,6).'],
-  ['ordner',true,'Ordner „Claude Speicher“ + Wächter','Liest deinen Ordner (nur lesen); To-Do aktualisiert sich, sobald sich eine Datei ändert.'],
+  ['ordner',true,'Supabase-Abgleich','Liest deine Daten aus Supabase; die To-Do aktualisiert sich, sobald sich eine Datei ändert.'],
   ['uebung',true,'Übungsprüfung im Lehrerstil','8 Aufgaben aus geprüften Karten, Formate laut Lehrerstil.txt.']];
 function laborStore(){try{return JSON.parse(localStorage.getItem(LKEY)||'{}')||{}}catch(e){return {}}}
 function laborSet(k,v){const s=laborStore();s[k]=v;try{localStorage.setItem(LKEY,JSON.stringify(s))}catch(e){}}
@@ -994,7 +970,7 @@ function laborBinden(){
   $('#labZeit').onclick=()=>{const d=$('#labD').value,u=$('#labU').value;if(!d){$('#labZMeld').textContent='Bitte ein Datum wählen.';return}laborSet('zeit',{datum:d,uhr:u});malen()};
   $('#labJetzt').onclick=()=>{laborSet('zeit',null);malen()};
   $('#labBsp').onclick=()=>{beispielLaden();UE=null;$('#labDMeld').textContent='Beispieldaten geladen – dein Ordner ruht.'};
-  $('#labEcht').onclick=async()=>{S.ordnerModus='echt';S.ordner=null;ordnerEntfernen();UE=null;await ordnerStart();$('#labDMeld').textContent=ORD.ok?'Echter Ordner wird gelesen.':'Echter Ordner: im Reiter Ordner verbinden bzw. Zugriff erlauben.'};
+  $('#labEcht').onclick=async()=>{S.ordnerModus='echt';S.ordner=null;ordnerEntfernen();UE=null;await ordnerStart();$('#labDMeld').textContent='Die Daten kommen aus Supabase.'};
   $('#labLeer').onclick=async()=>{await laborLoeschen(false);laborSet('leerStart',true);location.reload()};
   $('#labReset').onclick=async()=>{const b=$('#labReset');if(!b.dataset.sicher){b.dataset.sicher='1';b.textContent='Wirklich alles löschen? Nochmal tippen';return}
     await laborLoeschen(true);location.reload()};
@@ -1344,7 +1320,7 @@ function lpPraesHtml(P){if(LP_HTML[P.id]){lpSchrittSetzen(P.id,'folien');
     return `<div class="reihe" style="margin-bottom:6px"><button class="klein haupt" id="lpVoll">⛶ Vollbild</button><span class="reihe" style="gap:4px"><button class="klein" id="lpZm" aria-label="Präsentation kleiner">A−</button><span id="lpZw" class="mut" style="min-width:52px;text-align:center">${praesZoom()} %</span><button class="klein" id="lpZp" aria-label="Präsentation größer">A+</button></span><span class="mut" style="font-size:13px">Tippe in die Präsentation, dann gehen auch Pfeiltasten. Am Handy: wischen.</span></div>
     <iframe id="lpPraes" title="Präsentation" sandbox="allow-scripts" referrerpolicy="no-referrer" style="display:block;width:calc(100vw - 28px);max-width:1900px;position:relative;left:50%;transform:translateX(-50%);height:86vh;border:1px solid var(--line);border-radius:12px;background:#121920"></iframe>
     ${(P.tipps||[]).length?`<div class="warn"><b>Tipps für den Test:</b><ul style="margin:4px 0 0;padding-left:20px">${P.tipps.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}`}
-  if(P.hatPraes)return `<div class="warn">Die interaktive Präsentation ist im Ordner, aber gerade nicht geladen. Öffne die App über „iQ school öffnen“ oder lies den Ordner neu ein (📁 Ordner).</div>`;
+  if(P.hatPraes)return `<div class="warn">Die interaktive Präsentation ist in Supabase, aber gerade nicht geladen. Lade die Seite neu (Strg+F5).</div>`;
   return ''}
 function lpPraesBinden(P){const f=$('#lpPraes');if(f&&LP_HTML[P.id])f.srcdoc=lpPraesSicher(LP_HTML[P.id]);
   if($('#lpVoll'))$('#lpVoll').onclick=()=>{try{f.requestFullscreen()}catch(e){}};lpZoomBinden(f)}
@@ -1379,7 +1355,7 @@ function q(b,ok){document.getElementById('r').textContent=ok?'✔ richtig':'✘ 
 
 // ===================== v11: LERNPAKET LÖSCHEN UND ERSETZEN (PH-12) =====================
 // Wunsch Nutzer 28.11.2026: Ein Lernpaket, das nicht passt, soll weg und durch ein neues ersetzt werden.
-// · 🗑 Löschen: Die App blendet es aus (S.lpVerworfen). Die Datei im Ordner bleibt – App und Dienst löschen nie etwas in Claude Speicher.
+// · 🗑 Löschen: Die App blendet es aus (S.lpVerworfen). Die Datei in Supabase bleibt – die App löscht dort nie etwas.
 // · 🔄 Neu erstellen: Bestellung mit „ERSETZEN“ – Claude überschreibt Lernpaket.md (und Praesentation.html) am selben Ort.
 //   Das alte wird sofort ausgeblendet. Sobald das neue da ist (neuer Inhalt am selben Ort ODER neues Paket im Fach), gilt es als ersetzt:
 //   Freigabe und Fortschritt starten neu, weil es ein anderes Paket ist.
@@ -1768,7 +1744,7 @@ function vHeute(){
   const ter=S.termine.filter(t=>t.datum>=h&&t.datum<=plus(h,21)).sort((a,b)=>a.datum<b.datum?-1:1);
   const lern=FACH().map(f=>{const lp=LP(f.lp);const g=lp.filter(z=>z.sem===SEMESTER());const d=g.filter(z=>S.lp[z.id]==='kann').length;return {f,g:g.length,d}}).filter(x=>x.g);
   $('#inhalt').innerHTML=`
-  ${!S.einst.eingerichtet?`<div class="warn"><b>Erster Start:</b> Geh zuerst auf <b>Einstellungen</b> und prüfe Klasse, Fächer und wie du in jedem Fach abgibst. Danach verbinde deinen Ordner „Claude Speicher“ (am besten mit „iQ Versuch starten“).</div>`:''}
+  ${!S.einst.eingerichtet?`<div class="warn"><b>Erster Start:</b> Geh zuerst auf <b>Einstellungen</b> und prüfe Klasse, Fächer und wie du in jedem Fach abgibst.</div>`:''}
   ${(()=>{const fr=freiAm(h);if(fr)return `<div class="karte" style="border-left:6px solid #2fa37a"><b>Heute schulfrei:</b> ${esc(fr.name)} (bis ${esc(fmtD(fr.bis))})</div>`;const n=((D.schulfrei||{}).zeitraeume||[]).find(z=>z.von>h&&z.bis!==z.von);return n?`<p class="mut">Nächste Ferien: ${esc(n.name)} ab ${esc(fmtD(n.von))} · in ${tageBis(n.von)} Tagen</p>`:''})()}
   ${vorschlaegeHtml()}
   ${notenOffen().map(t=>`<div class="warn">${chip(t.fach)} ${esc(artName(t.art))} vom ${esc(fmtD(t.datum))}: Note schon da? <button class="klein" data-notelern="${esc(t.fach)}">Note eintragen</button></div>`).join('')}
@@ -2145,7 +2121,7 @@ function karte(lp){let {faell,neu}=faelligeKarten(lp);let k=faell[0],pruef=!!k;l
 
 // ---------- EINSTELLUNGEN ----------
 function vEinst(){const e=S.einst;
-  $('#inhalt').innerHTML=`<h2>Voreinstellungen</h2><div class="karte reihe" style="align-items:center"><span style="flex:1"><b>📁 Ordner „Claude Speicher“</b><br><span class="mut" style="font-size:13px">verbinden, Stand prüfen, Technik-Check</span></span><button class="klein" id="eOrdner" onclick="tab='ordner';malen()">Ordner öffnen</button></div><p class="mut">Hier bestimmst du, wie iQ school arbeitet. Alles bleibt auf diesem Gerät; über „Sichern“ bringst du es auf ein anderes Gerät.</p>
+  $('#inhalt').innerHTML=`<h2>Voreinstellungen</h2><p class="mut">Hier bestimmst du, wie iQ school arbeitet. Alles bleibt auf diesem Gerät; über „Sichern“ bringst du es auf ein anderes Gerät.</p>
   <div class="karte raster"><label class="feld"><span>Name</span><input type="text" id="eN" value="${esc(e.name)}"></label>
   <label class="feld"><span>Schule</span><input type="text" id="eS" value="${esc(e.schule)}"></label>
   <label class="feld"><span>Klasse</span><select class="breit" id="eK">${[5,6,7,8].map(k=>`<option ${+e.klasse===k?'selected':''}>${k}</option>`).join('')}</select></label>
@@ -2163,14 +2139,8 @@ function vEinst(){const e=S.einst;
   <div class="reihe">${['Mo','Di','Mi','Do','Fr','Sa','So'].map((t,i)=>`<label class="reihe" style="gap:4px"><input type="checkbox" data-ftag="${(i+1)%7}" style="min-height:auto;width:18px;height:18px">${t}</label>`).join('')}</div>
   <div class="reihe"><input type="time" id="fV" value="16:00" style="max-width:120px"><input type="time" id="fB" value="17:30" style="max-width:120px"><input type="text" id="fT" placeholder="z. B. Fußballtraining" style="flex:1"><button class="klein" id="fOk">Hinzufügen</button></div></div>
   <h2>Abgleich Handy ↔ PC</h2><div class="karte" id="syBox"><p class="mut">wird geprüft …</p></div>
-  <h2>Kalender &amp; Sicherung</h2><div class="karte"><p class="mut">Termine, Abgaben (Erinnerung am Vortag 18:00) und den Tagesplan in den Handy-Kalender übernehmen: .ics-Datei speichern und am Handy öffnen. Sicherungsdatei regelmäßig in C:\\07_PHIL\\sicherung ablegen.</p>
+  <h2>Kalender &amp; Sicherung</h2><div class="karte"><p class="mut">Termine, Abgaben (Erinnerung am Vortag 18:00) und den Tagesplan in den Handy-Kalender übernehmen: .ics-Datei speichern und am Handy öffnen.</p>
   <div class="reihe"><button id="oIcs">Kalender-Datei (.ics)</button><button id="oSich">Sicherung speichern</button><span class="mut" id="oM"></span></div><p class="mut" id="oSpeicher"></p></div>
-  <h2>Stundenplan automatisch</h2><div class="karte"><p class="mut">So bleibt der Stundenplan immer aktuell (inkl. Vertretungen und Entfall):</p>
-  <ol class="mut"><li>In der Untis-App bzw. WebUntis den persönlichen <b>iCal-Link</b> aktivieren (Profil → Freigaben / Kalender abonnieren) und kopieren.</li>
-  <li>Am PC im Ordner <b>C:\\07_PHIL</b> die Datei <b>untis_link.txt</b> anlegen und den Link hineinkopieren (der Link bleibt nur dort, er ist wie ein Passwort).</li>
-  <li><b>untis_sync_einrichten.bat</b> doppelklicken: Windows holt den Stundenplan ab dann alle 30 Minuten und legt <b>PhilOrga_Untis.js</b> neben diese App.</li>
-  <li>Am Handy zusätzlich den iCal-Link im Kalender abonnieren – der Handy-Kalender aktualisiert sich selbst.</li></ol>
-  <p class="mut">${esc(untisInfo())}</p><button class="klein" id="uJetzt">Jetzt neu laden</button></div>
   <h2>Fächerwahl</h2><p class="mut">Bei Wahlfächern ist genau eines aktiv. Alle übrigen Fächer unten einzeln ein- oder ausschalten.</p>
   <div class="karte raster">${[...new Set(e.faecher.map(f=>f.gruppe).filter(Boolean))].map(g=>`<label class="feld"><span>${esc(g)}</span><select class="breit" data-gruppe="${esc(g)}">${e.faecher.filter(f=>f.gruppe===g).map(f=>`<option value="${esc(f.kurz)}" ${f.aktiv?'selected':''}>${esc(f.name)}</option>`).join('')}<option value="">keines</option></select></label>`).join('')}</div>
   <h2>Fächer und Abgabe</h2><p class="mut">Je Fach: aktiv, Lehrer:in, wie Aufgaben üblicherweise abgegeben werden und ein Hinweis, der bei jeder Aufgabe erscheint.</p>
@@ -2190,7 +2160,7 @@ function vEinst(){const e=S.einst;
   $('#oSich').onclick=()=>dateiSpeichern('iQschool_Sicherung_'+heute()+'.json',exportText(),'application/json',m=>{$('#oM').textContent=m;if(m==='Gespeichert.'||m==='Download gestartet.'){S.sicherung=heute();sp()}});
   $('#fOk').onclick=()=>{const tage=[...document.querySelectorAll('[data-ftag]')].filter(x=>x.checked).map(x=>+x.dataset.ftag);const t=$('#fT').value.trim();if(!tage.length||!t)return;e.fix=e.fix||[];e.fix.push({tage,von:$('#fV').value,bis:$('#fB').value,text:t.slice(0,60)});sp();vEinst()};
   document.querySelectorAll('[data-fdel]').forEach(b=>b.onclick=()=>{e.fix.splice(+b.dataset.fdel,1);sp();vEinst()});
-  $('#xT').value=exportText();$('#uJetzt').onclick=()=>{untisLaden();setTimeout(vEinst,800)};
+  $('#xT').value=exportText();
   $('#eOk').onclick=()=>{e.thema=$('#eTh').value;document.documentElement.dataset.thema=e.thema==='hell'?'hell':'dunkel';e.pause=+$('#ePa').value||0;e.lernEnde=$('#eLe').value||'19:30';e.aufwand=Object.assign({},e.aufwand,{hü:+$('#eAh').value||30});e.name=$('#eN').value;e.schule=$('#eS').value;e.klasse=$('#eK').value;e.halbjahr=$('#eH').value;e.lernzeit=$('#eL').value;e.icsAlle=!!$('#eI').value;e.phVar=$('#ePh').value;
     document.querySelectorAll('[data-i]').forEach(x=>{const f=e.faecher[+x.dataset.i];f[x.dataset.k]=x.type==='checkbox'?x.checked:x.value});e.faecher.forEach((f,i)=>{const w=[0,1,2].map(p=>(document.querySelector(`[data-weg-i="${i}"][data-weg-p="${p}"]`)||{}).value).filter(Boolean);f.wege=[...new Set(w)]});document.querySelectorAll('[data-gruppe]').forEach(x=>e.faecher.filter(f=>f.gruppe===x.dataset.gruppe).forEach(f=>f.aktiv=f.kurz===x.value));e.eingerichtet=true;sp();vEinst();$('#eMeld').textContent='Gespeichert.';$('#xT').value=exportText()};
   $('#xK').onclick=()=>{navigator.clipboard.writeText($('#xT').value).then(()=>$('#xM').textContent='Kopiert.',()=>{$('#xT').select();$('#xM').textContent='Bitte markierten Text kopieren.'})};
@@ -2350,7 +2320,7 @@ async function abgleichen(grund){if(!(await dienstDa()))return;for(let i=0;syLae
   finally{syLaeuft=false;const el=document.getElementById('syncPunkt');if(el)el.innerHTML=syncPunkt()}}
 var syT=null;function abgleichBald(){clearTimeout(syT);syT=setTimeout(()=>abgleichen('änderung'),4000)}
 function syncPunkt(){return syDienst?` · <span title="${esc(syStatus.text)}" style="color:${syStatus.ok?'var(--ok)':syStatus.ok===false?'var(--red)':'var(--ink)'};white-space:nowrap">● ${syStatus.ok?'synchron':syStatus.ok===false?'nicht synchron':'…'}</span>`:''}
-async function syncInfoHtml(){const da=await dienstDa();if(!da)return `<p class="mut">Abgleich: Diese Seite wurde nicht über den iQ-school-Dienst geöffnet (z. B. als Datei oder in Claude). Für den Abgleich Handy ↔ PC am PC einmal <b>Autostart einrichten</b> doppelklicken, die App über die Edge-Verknüpfung (http://127.0.0.1:8766) öffnen und am Handy den hier angezeigten Link öffnen.</p>`;
+async function syncInfoHtml(){const da=await dienstDa();if(!da)return `<p class="mut">Abgleich: Du bist nicht angemeldet. Öffne die Seite neu und melde dich an.</p>`;
   let t=`<p>Gerät: <b>${esc(SY.geraet)}</b> · ${esc(syStatus.text)}${SY.zuletzt?' · zuletzt '+esc(SY.zuletzt.slice(0,16).replace('T',' ')):''}</p>`;
   try{const r=await fetch('/api/info',{cache:'no-store'});if(r.ok){const j=await r.json();t+=`<p><b>Handy verbinden</b> (PC hängt im Hotspot des Handys): am Handy in Chrome diesen Link genau abtippen und zum Startbildschirm hinzufügen:</p>${j.adressen.map(a=>`<p style="font-size:1.15em;word-break:break-all"><b>${esc(a)}</b></p>`).join('')||'<p class="mut">Keine Netz-Adresse gefunden – ist der PC mit dem Handy-Hotspot verbunden?</p>'}<p class="mut">PIN ${esc(j.pin)} · Stand am PC: Version ${j.rev}</p>`}}catch(e){}
   return t+`<button class="klein" id="syJetzt">Jetzt abgleichen</button>`}
@@ -2457,7 +2427,7 @@ function moStatKarte(K){const farbe=a=>a>=0.75?'var(--ok)':a>=0.5?'var(--orange)
     <tbody>${ge.map(g=>`<tr><th style="text-align:left;font-weight:600;white-space:nowrap" title="${esc(g)}">${esc(kurz[g]||g)}</th>${MO_BEREICHE.map(x=>zelle(g,x.k)).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="mut" style="font-size:13px">Jedes Feld: gelöst / bearbeitet. Farbe = Schnitt: <b style="color:var(--ok)">grün</b> ab 6/8 · <b style="color:var(--orange)">orange</b> ab 4/8 · <b style="color:var(--red)">rot</b> darunter · <b>·</b> = noch nichts.</p>`}
 function vMatheOly(){const M=S.matheOly,box=$('#moBox');if(!box)return;
-  if(!M||!M.gefunden){box.innerHTML=`<div class="karte" style="border-left:6px solid var(--cyan)"><b>Noch kein Fortschritt gefunden.</b><br><span class="mut">Die App sucht <code>Claude Speicher\\Mathe-Olympiade\\fortschritt\\mathe_fortschritt.jsonl</code>. Starte „iQ Versuch starten“ oder verbinde den Ordner unter ⚙ Optionen → Ordner. Danach eine Aufgabe mit dem Mathe-Coach rechnen – die erste Zeile erscheint hier von selbst.</span></div>`;return}
+  if(!M||!M.gefunden){box.innerHTML=`<div class="karte" style="border-left:6px solid var(--cyan)"><b>Noch kein Fortschritt gefunden.</b><br><span class="mut">Die App sucht in Supabase die Datei <code>Mathe-Olympiade/Fortschritt/mathe_fortschritt.jsonl</code>. Danach eine Aufgabe mit dem Mathe-Coach rechnen – die erste Zeile erscheint hier von selbst.</span></div>`;return}
   const s=moStat(),E=M.einst||{},ziel=E.ziel_wettbewerb&&!/^offen/i.test(E.ziel_wettbewerb)?E.ziel_wettbewerb:'',aus=moGewaehlt(s.Z),vst=moBereichInfo(S.moVStufe)?S.moVStufe:moBereichVonZahl(aus).k;
   const K=s.korr,gl=K.filter(z=>moKlasse(z)==='geloest').length;
   const kopf=`<div class="blick" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">

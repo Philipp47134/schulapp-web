@@ -2473,7 +2473,28 @@ function vTraining(){// D-77 + PH-10: nur Fortschritt, gerechnet wird mit dem Ma
   vMatheOly()}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mogo]');if(b){tab='training';trainAnsicht='fortschritt';malen()}});
 window.addEventListener('storage',e=>{if(e.key===MKEY){if(tab==='heute')vHeute();abgleichBald()}});
-wiederherstellen();malen();untisLaden();abgleichen('start');setInterval(()=>abgleichen('takt'),120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)abgleichen('sichtbar')});setInterval(untisLaden,(+S.einst.syncMin||30)*60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)untisLaden()});
+wiederherstellen();malen();untisLaden();abgleichen('start');setInterval(()=>abgleichen('takt'),120000);
+// ===================== Android-Huelle: Plan + Erinnerungen an die App uebergeben =====================
+// Nur aktiv, wenn die Seite in der Android-App laeuft (dort gibt es window.IQ). Sonst passiert nichts.
+function iqAndroidDaten(){const h=heute(),tage={};
+  for(let n=0;n<3;n++){const d=n?plus(h,n):h;let P=null;try{P=tagesplan(d)}catch(e){}
+    if(!P)continue;
+    const bl=(P.bloecke||[]).filter(b=>b.bis>b.von).map(b=>[Math.round(b.von),Math.round(b.bis),b.typ,String(b.text||'')]);
+    const rem=[];
+    (P.bloecke||[]).filter(b=>b.bis>b.von&&!ERINN_TYPEN_AUS.includes(b.typ)&&b.typ!=='schule'&&!(TODO_TYPEN.includes(b.typ)&&istErl(d,blockKey(b))))
+      .forEach(b=>rem.push([Math.round(b.von),zuZeit(b.von)+' '+b.text,'Jetzt dran, bis '+zuZeit(b.bis)]));
+    const schluss=typeof schulschlussMin==='function'?schulschlussMin(d):(zuMin(S.einst.schuleBis)??805);
+    (S.termine||[]).filter(t=>t.datum===d&&['schularbeit','test','mündlich','referat'].includes(t.art))
+      .forEach(t=>rem.push([420,'Heute: '+artName(t.art)+' '+(fachInfo(t.fach).kurz||t.fach||''),'Viel Erfolg! Du schaffst das.']));
+    (S.aufgaben||[]).filter(a=>a.bis===plus(d,1)&&['offen','in Arbeit'].includes(a.status||'offen'))
+      .forEach(a=>rem.push([Math.round(schluss),'Morgen fällig: '+(fachInfo(a.fach).kurz||a.fach||'')+' '+(a.text||'Hausübung'),'Heute noch erledigen.']));
+    tage[d]={b:bl,r:rem}}
+  const sp=(S.stundenplan&&Array.isArray(S.stundenplan.raster)&&S.stundenplan.raster.length)?{raster:S.stundenplan.raster,tage:S.stundenplan.tage||{}}:null;
+  return {v:1,zeit:Date.now(),erinnern:S.einst.erinnern!==false,ton:S.einst.erinnTon!==false,tage,sp}}
+function iqAndroidSenden(){try{if(window.IQ&&window.IQ.setPlan)window.IQ.setPlan(JSON.stringify(iqAndroidDaten()))}catch(e){}}
+if(window.IQ&&window.IQ.setPlan){setTimeout(iqAndroidSenden,3000);setInterval(iqAndroidSenden,300000);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)iqAndroidSenden()})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)abgleichen('sichtbar')});setInterval(untisLaden,(+S.einst.syncMin||30)*60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)untisLaden()});
 }
 </script>
 </body>

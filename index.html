@@ -520,7 +520,7 @@ function jetztKarteHtml(){const d=heute(),j=laborJetztMin(),{jetzt,naechst,frei}
     :frei?`<div class="reihe" style="gap:8px"><b style="color:#00f2ff;min-width:96px">Jetzt</b><span>🎈 Freizeit <span class="mut">bis ${zuZeit(frei.bis)}</span></span></div>`:'';
   const unten=naechst?`<div class="reihe" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><b style="min-width:96px">Als Nächstes</b>${zeile(naechst,'um '+zuZeit(naechst.von)+' · in '+dauer(naechst.von-j))}<span data-jtext="naechst" hidden>${esc(naechst.text)}</span>${jetzt?'':jetztLos(naechst)}</div>`
     :`<p class="mut" style="margin:6px 0 0">Heute steht nichts mehr an.</p>`;
-  return `<div class="karte" id="jetztKarte" style="border-left:6px solid #00f2ff">${oben}${unten}${erinnLeiste()}</div>`}
+  return `<div class="karte" id="jetztKarte" style="border-left:6px solid #00f2ff">${oben}${unten}</div>`}
 // ===================== v22 Phase 4+5: ERINNERUNGEN =====================
 // Wunsch Nutzer 15.12.2026: „dass ich nichts vergesse“.
 // Phase 4: solange die App offen ist (PC und Handy): Hinweis oben, kurzer Ton (selbst erzeugt, keine Datei), Vibration am Handy.
@@ -563,8 +563,7 @@ function erinnLeiste(){const E=S.einst,an=E.erinnern!==false,ton=E.erinnTon!==fa
   return `<div class="reihe" style="gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center"><button class="klein" data-erinn="an" aria-pressed="${an}">🔔 Erinnerungen ${an?'an':'aus'}</button>${an?`<button class="klein" data-erinn="ton" aria-pressed="${ton}">${ton?'🔊 Ton an':'🔇 Ton aus'}</button>${pc}`:''}</div>`}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-erinn]');if(!b)return;const E=S.einst,w=b.dataset.erinn;
   if(w==='an')E.erinnern=E.erinnern===false;else if(w==='ton')E.erinnTon=E.erinnTon===false;
-  else if(w==='pc'&&erinnPcMoeglich()){Notification.requestPermission().then(()=>jetztAuffrischen());return}
-  sp();jetztAuffrischen()});
+  else if(w==='pc'&&erinnPcMoeglich()){Notification.requestPermission().then(()=>{erinnKarteNeu();jetztAuffrischen()});return} sp();erinnKarteNeu();jetztAuffrischen()}); function erinnKarteNeu(){const k=document.getElementById('erinnKarte');if(k)k.innerHTML='<b>🔔 Erinnerungen &amp; Ton</b>'+erinnLeiste()}
 // ===================== v22 Phase 7: LERN-FÜHRUNG =====================
 // Wunsch Nutzer 15.12.2026: „durchs Lernen geführt werden wie ein kleines Kind, aber Lernen bleibt Lernen“.
 // Ein Lernblock läuft als 6 Schritte, ein Schritt pro Bildschirm. Ideen (nur das Prinzip): kleine Schritte (Duolingo),
@@ -2139,7 +2138,7 @@ function karte(lp){let {faell,neu}=faelligeKarten(lp);let k=faell[0],pruef=!!k;l
 
 // ---------- EINSTELLUNGEN ----------
 function vEinst(){const e=S.einst;
-  $('#inhalt').innerHTML=`<h2>Voreinstellungen</h2><div class="karte reihe" style="align-items:center"><span style="flex:1"><b>📁 Ordner „Claude Speicher“</b><br><span class="mut" style="font-size:13px">verbinden, Stand prüfen, Technik-Check</span></span><button class="klein" id="eOrdner" onclick="tab='ordner';malen()">Ordner öffnen</button></div><p class="mut">Hier bestimmst du, wie iQ school arbeitet. Alles bleibt auf diesem Gerät; über „Sichern“ bringst du es auf ein anderes Gerät.</p>
+  $('#inhalt').innerHTML=`<h2>Voreinstellungen</h2><div class="karte reihe" style="align-items:center"><span style="flex:1"><b>📁 Ordner „Claude Speicher“</b><br><span class="mut" style="font-size:13px">verbinden, Stand prüfen, Technik-Check</span></span><button class="klein" id="eOrdner" onclick="tab='ordner';malen()">Ordner öffnen</button></div><div class="karte" id="erinnKarte"><b>🔔 Erinnerungen &amp; Ton</b>${erinnLeiste()}</div><p class="mut">Hier bestimmst du, wie iQ school arbeitet. Alles bleibt auf diesem Gerät; über „Sichern“ bringst du es auf ein anderes Gerät.</p>
   <div class="karte raster"><label class="feld"><span>Name</span><input type="text" id="eN" value="${esc(e.name)}"></label>
   <label class="feld"><span>Schule</span><input type="text" id="eS" value="${esc(e.schule)}"></label>
   <label class="feld"><span>Klasse</span><select class="breit" id="eK">${[5,6,7,8].map(k=>`<option ${+e.klasse===k?'selected':''}>${k}</option>`).join('')}</select></label>

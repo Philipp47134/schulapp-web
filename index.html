@@ -520,7 +520,7 @@ function jetztKarteHtml(){const d=heute(),j=laborJetztMin(),{jetzt,naechst,frei}
     :frei?`<div class="reihe" style="gap:8px"><b style="color:#00f2ff;min-width:96px">Jetzt</b><span>🎈 Freizeit <span class="mut">bis ${zuZeit(frei.bis)}</span></span></div>`:'';
   const unten=naechst?`<div class="reihe" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><b style="min-width:96px">Als Nächstes</b>${zeile(naechst,'um '+zuZeit(naechst.von)+' · in '+dauer(naechst.von-j))}<span data-jtext="naechst" hidden>${esc(naechst.text)}</span>${jetzt?'':jetztLos(naechst)}</div>`
     :`<p class="mut" style="margin:6px 0 0">Heute steht nichts mehr an.</p>`;
-  return `<div class="karte" id="jetztKarte" style="border-left:6px solid #00f2ff">${oben}${unten}${erinnLeiste()}</div>`}
+  return `<div class="karte" id="jetztKarte" style="border-left:6px solid #00f2ff">${oben}${unten}</div>`}
 // ===================== v22 Phase 4+5: ERINNERUNGEN =====================
 // Wunsch Nutzer 15.12.2026: „dass ich nichts vergesse“.
 // Phase 4: solange die App offen ist (PC und Handy): Hinweis oben, kurzer Ton (selbst erzeugt, keine Datei), Vibration am Handy.
@@ -563,8 +563,8 @@ function erinnLeiste(){const E=S.einst,an=E.erinnern!==false,ton=E.erinnTon!==fa
   return `<div class="reihe" style="gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center"><button class="klein" data-erinn="an" aria-pressed="${an}">🔔 Erinnerungen ${an?'an':'aus'}</button>${an?`<button class="klein" data-erinn="ton" aria-pressed="${ton}">${ton?'🔊 Ton an':'🔇 Ton aus'}</button>${pc}`:''}</div>`}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-erinn]');if(!b)return;const E=S.einst,w=b.dataset.erinn;
   if(w==='an')E.erinnern=E.erinnern===false;else if(w==='ton')E.erinnTon=E.erinnTon===false;
-  else if(w==='pc'&&erinnPcMoeglich()){Notification.requestPermission().then(()=>jetztAuffrischen());return}
-  sp();jetztAuffrischen()});
+  else if(w==='pc'&&erinnPcMoeglich()){Notification.requestPermission().then(()=>{jetztAuffrischen();const eo=document.getElementById('erinnOpt');if(eo)eo.innerHTML=erinnLeiste()});return}
+  sp();jetztAuffrischen();const eo=document.getElementById('erinnOpt');if(eo)eo.innerHTML=erinnLeiste()});
 // ===================== v22 Phase 7: LERN-FÜHRUNG =====================
 // Wunsch Nutzer 15.12.2026: „durchs Lernen geführt werden wie ein kleines Kind, aber Lernen bleibt Lernen“.
 // Ein Lernblock läuft als 6 Schritte, ein Schritt pro Bildschirm. Ideen (nur das Prinzip): kleine Schritte (Duolingo),
@@ -839,7 +839,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
 function todoHtml(d){const P=tagesplan(d);PB[d]=PB[d]||{};const alleT=P.bloecke.filter(b=>TODO_TYPEN.includes(b.typ));alleT.forEach(b=>PB[d][blockKey(b)]=b);const offen=alleT.filter(b=>!istErl(d,blockKey(b)));
   const done=Object.entries(S.planDone[d]||{}),ges=done.length+offen.length;
   return `<h2>Meine To-Do heute <span class="mut" style="font-size:15px">${done.length}/${ges} erledigt</span></h2>
-  ${protoMeldung&&!meldInfo()?`<div class="karte" style="border-left:6px solid var(--cyan)" id="pMeld">${esc(protoMeldung)}</div>`:''}
+  ${protoMeldung&&!meldInfo()&&!/Supabase (gelesen|ge.ndert)/.test(String(protoMeldung))?`<div class="karte" style="border-left:6px solid var(--cyan)" id="pMeld">${esc(protoMeldung)}</div>`:''}
   <div class="karte" id="todo">${offen.map(b=>`<label class="pqz" style="align-items:center;gap:10px"><input type="checkbox" data-pdone="${esc(blockKey(b))}" data-pd="${d}" style="min-height:auto;width:22px;height:22px;flex:none"><span style="min-width:46px"><b>${zuZeit(b.von)}</b></span><span style="flex:1">${(TYPSTIL[b.typ]||[])[1]||''} ${b.fach?chip(b.fach)+' ':''}${esc(b.text)} <span class="mut">· ${b.bis-b.von} min</span></span></label>`).join('')||'<p class="mut">Alles für heute erledigt 🎉</p>'}
   ${done.map(([k,v])=>`<label class="pqz" style="align-items:center;gap:10px;opacity:.55"><input type="checkbox" checked data-pundo="${esc(k)}" data-pd="${d}" style="min-height:auto;width:22px;height:22px;flex:none"><s style="flex:1">${v.fach?esc(v.fach)+' · ':''}${esc(v.text)}</s><span class="mut">${esc(v.zeit)}</span></label>`).join('')}
   ${P.rest.length?`<details><summary class="mut">Heute nicht mehr eingeplant (${P.rest.length})</summary><p class="mut">${P.rest.map(x=>esc(x.text)+(x.grund==='deckel'?' (Lernzeit voll)':' (keine Zeit)')).join(' · ')}</p></details>`:''}</div>`}
@@ -1031,7 +1031,7 @@ const FOKUS_CACHE={};function imFokus(f,d){if(!laborFlag('fokus'))return true;d=
   if(!FOKUS_CACHE[k]){for(const x in FOKUS_CACHE)delete FOKUS_CACHE[x];FOKUS_CACHE[k]=fokusFaecher(d)}return FOKUS_CACHE[k].has(f)}
 const meldInfo=()=>/^📁 Ordner (geändert|einmal eingelesen|„Claude Speicher“ eingelesen)/.test(protoMeldung||'');// v19: reine Info → Kopfzeile
 function fokusHtml(){const G=fokusGruende(),N=+S.einst.fokusTage||14,fs=Object.keys(G);
-  const meld=protoMeldung&&!meldInfo()?`<div class="karte" style="border-left:6px solid var(--cyan)" id="pMeld">${esc(protoMeldung)}</div>`:'';
+  const meld=protoMeldung&&!meldInfo()&&!/Supabase (gelesen|ge.ndert)/.test(String(protoMeldung))?`<div class="karte" style="border-left:6px solid var(--cyan)" id="pMeld">${esc(protoMeldung)}</div>`:'';
   if(!laborFlag('fokus'))return meld;
   return meld+`<div class="karte" style="border-left:6px solid var(--akz)"><b>🎯 Fokus</b> <span class="mut">nächste ${N} Tage</span><div style="margin-top:6px">${fs.length?fs.map(f=>`<div class="pqz" style="padding:4px 0">${chip(f)} <span class="mut">${esc(G[f].join(' · '))}</span></div>`).join('')
     :'<span class="mut">Keine Hausübung und keine Prüfung – genieß die Freizeit 🎈</span>'}</div><p class="mut" style="margin:6px 0 0;font-size:13px">Andere Fächer ruhen: kein Lernen, Klären oder Üben für sie im Plan.</p></div>`}
@@ -2178,7 +2178,7 @@ function vEinst(){const e=S.einst;
     <label class="feld"><span>Hinweis zur Abgabe</span><input type="text" data-i="${i}" data-k="hinweis" value="${esc(f.hinweis||'')}"></label>
     <label class="feld"><span>Farbe</span><input type="color" data-i="${i}" data-k="farbe" value="${esc(f.farbe)}"></label></div></div>`).join('')}
   <div class="reihe"><button class="haupt" id="eOk">Speichern</button><span class="mut" id="eMeld"></span></div>
-  ${claudeOptHtml()}${lernmethodeOptHtml()}<h2>Sichern / Übertragen</h2><div class="karte"><p class="mut">Gesamten Stand (Einstellungen, Aufgaben, Termine, Lernstand und Mathe-Trainer) als Text kopieren bzw. auf dem anderen Gerät einfügen.</p>
+  ${claudeOptHtml()}${lernmethodeOptHtml()}<h2>Erinnerungen und Ton</h2><div class="karte"><p class="mut">Hinweis oben in der App, kurzer Ton und am Handy Vibration, wenn ein Block beginnt.</p><div id="erinnOpt">${erinnLeiste()}</div></div><h2>Sichern / Übertragen</h2><div class="karte"><p class="mut">Gesamten Stand (Einstellungen, Aufgaben, Termine, Lernstand und Mathe-Trainer) als Text kopieren bzw. auf dem anderen Gerät einfügen.</p>
   <div class="reihe"><button id="xK">Text kopieren</button><button id="xL">Text einlesen</button><span class="mut" id="xM"></span></div><textarea id="xT" aria-label="Datenstand"></textarea></div>
   <p class="mut">iQ school ${esc(D.version)} · ${esc(D.quelle)}</p>`;
   claudeOptBinden();lernmethodeOptBinden();speicherInfo().then(t=>{if($('#oSpeicher'))$('#oSpeicher').textContent=t});

@@ -216,7 +216,7 @@ async function eingang(d){
   return [{ok:true,datei:pfad},200];
 }
 
-async function api(weg,opt){
+const LZ='_app/lernzeit.json'; async function lernzeit(d){ const id=String(d.id||'').slice(0,200),datum=String(d.datum||''); if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(datum))return [{ok:false,fehler:'ungültig'},400]; const min=Math.round(+d.min); if(d.an&&!(min>0&&min<=600))return [{ok:false,fehler:'ungültige Minuten'},400]; for(let v=0;v<5;v++){ try{ const z=await eine(LZ); let o={};try{o=z?JSON.parse(z.inhalt):{}}catch(e){o={}} o.eintraege=o.eintraege||{}; if(d.an)o.eintraege[id]={datum,fach:String(d.fach||'').slice(0,20),min};else delete o.eintraege[id]; const tage={};let ges=0; Object.values(o.eintraege).forEach(e=>{const t=tage[e.datum]=tage[e.datum]||{gesamt_min:0,faecher:{}};t.gesamt_min+=e.min;const f=e.fach||'?';t.faecher[f]=(t.faecher[f]||0)+e.min;ges+=e.min}); o.tage=Object.fromEntries(Object.entries(tage).sort(([a],[b])=>a<b?-1:1)); o.gesamt_min=ges; o.stand=new Date().toISOString().slice(0,19); const text=JSON.stringify(o,null,1); const ok=z?await aendern(z,text):(await anlegen(LZ,text)).length>0; if(ok)return [{ok:true,gesamt_min:ges},200]; }catch(e){ if(v===4)throw e } } return [{ok:false,fehler:'Gleichzeitig geändert'},409]; } async function api(weg,opt){
   const d=opt&&opt.body?JSON.parse(opt.body):null;
   if(!lesen())return [{ok:false,fehler:'nicht angemeldet'},401];
   if(weg==='/api/ping')return [{philorga:true,versuch:true,pin_noetig:false},200];
@@ -224,7 +224,7 @@ async function api(weg,opt){
   if(weg==='/api/sync')return d?syncSchreiben(d):[(await syncStand()).stand,200];
   if(weg==='/api/ordner/stand'||weg==='/api/ordner')return [await ordner(weg==='/api/ordner'),200];
   if(weg==='/api/hue')return [await hue(d),200];
-  if(weg==='/api/eingang')return eingang(d);
+  if(weg==='/api/eingang')return eingang(d); if(weg==='/api/lernzeit'&&d)return lernzeit(d);
   return [{ok:false,fehler:'unbekannt'},404];
 }
 window.fetch=async function(ziel,opt){
@@ -819,12 +819,11 @@ function todoHtml(d){const P=tagesplan(d);PB[d]=PB[d]||{};const alleT=P.bloecke.
   <div class="karte" id="todo">${offen.map(b=>`<label class="pqz" style="align-items:center;gap:10px"><input type="checkbox" data-pdone="${esc(blockKey(b))}" data-pd="${d}" style="min-height:auto;width:22px;height:22px;flex:none"><span style="min-width:46px"><b>${zuZeit(b.von)}</b></span><span style="flex:1">${(TYPSTIL[b.typ]||[])[1]||''} ${b.fach?chip(b.fach)+' ':''}${esc(b.text)} <span class="mut">· ${b.bis-b.von} min</span></span></label>`).join('')||'<p class="mut">Alles für heute erledigt 🎉</p>'}
   ${done.map(([k,v])=>`<label class="pqz" style="align-items:center;gap:10px;opacity:.55"><input type="checkbox" checked data-pundo="${esc(k)}" data-pd="${d}" style="min-height:auto;width:22px;height:22px;flex:none"><s style="flex:1">${v.fach?esc(v.fach)+' · ':''}${esc(v.text)}</s><span class="mut">${esc(v.zeit)}</span></label>`).join('')}
   ${P.rest.length?`<details><summary class="mut">Heute nicht mehr eingeplant (${P.rest.length})</summary><p class="mut">${P.rest.map(x=>esc(x.text)+(x.grund==='deckel'?' (Lernzeit voll)':' (keine Zeit)')).join(' · ')}</p></details>`:''}</div>`}
-function planErledigt(d,k){const b=(PB[d]||{})[k];if(!b)return;S.planDone[d]=S.planDone[d]||{};S.planDone[d][k]={text:b.text,fach:b.fach||'',typ:b.typ,ref:b.ref||'',zeit:uhrJetzt(),min:b.bis-b.von};
+let lzLaeuft=false; async function lernzeitFlush(){ if(lzLaeuft)return; const Q=S.lernzeitWarte||[]; if(!Q.length)return; lzLaeuft=true; try{ while(Q.length){ const r=await fetch('/api/lernzeit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Q[0])}); if(r.status===400){Q.shift();sp();continue} if(!r.ok)break; const j=await r.json(); if(!j.ok)break; Q.shift();sp() } }catch(e){} finally{lzLaeuft=false} } function lernzeitMelden(id,datum,fach,min,an){ S.lernzeitWarte=(S.lernzeitWarte||[]).filter(x=>x.id!==id).concat([{id,datum,fach,min,an}]); setTimeout(lernzeitFlush,0) } setTimeout(lernzeitFlush,4000); setInterval(lernzeitFlush,60000); window.addEventListener('online',lernzeitFlush); function planErledigt(d,k){const b=(PB[d]||{})[k];if(!b)return;S.planDone[d]=S.planDone[d]||{};S.planDone[d][k]={text:b.text,fach:b.fach||'',typ:b.typ,ref:b.ref||'',zeit:uhrJetzt(),min:b.bis-b.von};
   if(b.typ==='hü'&&!Object.entries(PB[d]||{}).some(([kk,y])=>y.typ==='hü'&&y.ref===b.ref&&kk!==k&&!istErl(d,kk))){const a=S.aufgaben.find(x=>x.id===b.ref);if(a){a.status='erledigt';a.erledigtAm=heute()}}
-  if(b.typ==='gewohnheit'){S.gwLog[d]=S.gwLog[d]||{};S.gwLog[d][b.ref]=true}sp()}
-function planZurueck(d,k){const v=(S.planDone[d]||{})[k];if(!v)return;delete S.planDone[d][k];
+  if(b.typ==='gewohnheit'){S.gwLog[d]=S.gwLog[d]||{};S.gwLog[d][b.ref]=true} if(b.typ==='lernen')lernzeitMelden(d+'|'+k,d,b.fach||'',b.bis-b.von,true); sp()} function planZurueck(d,k){const v=(S.planDone[d]||{})[k];if(!v)return;delete S.planDone[d][k];
   if(v.typ==='hü'){const a=S.aufgaben.find(x=>x.id===v.ref);if(a){a.status='offen';delete a.erledigtAm}}
-  if(v.typ==='gewohnheit'&&S.gwLog[d])delete S.gwLog[d][v.ref];sp()}
+  if(v.typ==='gewohnheit'&&S.gwLog[d])delete S.gwLog[d][v.ref]; if(v.typ==='lernen')lernzeitMelden(d+'|'+k,d,v.fach||'',v.min||0,false); sp()}
 // ---------- Woche Mo–So ----------
 function planWoche(d){const m=montag(d);const tage=(laborFlag('woche7')?[0,1,2,3,4,5,6]:[0,1,2,3,4]).map(i=>{const x=dt(m);x.setDate(x.getDate()+i);return iso(x)});
   const rs=S.stundenplan.raster;const h=heute();const P=tage.map(t=>tagesplan(t)),ziel=+S.einst.minFrei||0;

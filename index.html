@@ -2482,6 +2482,33 @@ function vTraining(){// D-77 + PH-10: nur Fortschritt, gerechnet wird mit dem Ma
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mogo]');if(b){tab='training';trainAnsicht='fortschritt';malen()}});
 window.addEventListener('storage',e=>{if(e.key===MKEY){if(tab==='heute')vHeute();abgleichBald()}});
 wiederherstellen();malen();untisLaden();abgleichen('start');setInterval(()=>abgleichen('takt'),120000);
+// ---------- Ton: eine Tonspur fuer die ganze Runde (laeuft wie Musik weiter, auch im Hintergrund) ----------
+var fkAudio=null,fkAudioUrl='';
+function fkSignale(f){const sig=[];let t=0,fokus=f.fokus,check=f.check;
+  for(let i=f.i;i<f.teile.length;i++){const teil=f.teile[i],dauer=i===f.i?f.rest:teil.min*60;
+    if(teil.art==='fokus'){while(check<fokus+dauer-1){if(check>fokus)sig.push({t:t+(check-fokus),art:'check'});check+=FK_CHECK}while(check<=fokus+dauer+0.001)check+=FK_CHECK;fokus+=dauer}
+    t+=dauer;sig.push({t,art:i===f.teile.length-1?'ende':'wechsel'})}
+  return {sig,dauer:t}}
+function fkWav(plan){const R=4000,n=Math.ceil((plan.dauer+4)*R),b=new Uint8Array(44+n),v=new DataView(b.buffer),txt=(o,s)=>{for(let i=0;i<s.length;i++)b[o+i]=s.charCodeAt(i)};
+  txt(0,'RIFF');v.setUint32(4,36+n,true);txt(8,'WAVE');txt(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,R,true);v.setUint32(28,R,true);v.setUint16(32,1,true);v.setUint16(34,8,true);txt(36,'data');v.setUint32(40,n,true);
+  b.fill(128,44);for(let i=44;i<b.length;i+=400)b[i]=129;   // fast still, damit die Spur nicht als leer gilt
+  const ton=(start,dauer,hz)=>{const a=44+Math.floor(start*R),e=Math.min(b.length,a+Math.floor(dauer*R));for(let i=a;i<e;i++)b[i]=128+Math.round(110*Math.sin(2*Math.PI*hz*(i-a)/R))};
+  const muster={check:[[0,.25,880],[.4,.25,880],[1,.25,880],[1.4,.25,880]],wechsel:[[0,.3,660],[.45,.3,880],[.9,.5,1100]],ende:[[0,.3,660],[.4,.3,880],[.8,.3,1100],[1.3,.9,1320]]};
+  plan.sig.forEach(s=>muster[s.art].forEach(([o,d,hz])=>ton(s.t+o,d,hz)));
+  return new Blob([b],{type:'audio/wav'})}
+function fkTonStopp(){if(fkAudio){try{fkAudio.pause()}catch(e){}fkAudio=null}if(fkAudioUrl){URL.revokeObjectURL(fkAudioUrl);fkAudioUrl=''}}
+function fkTonStart(){fkTonStopp();const f=fkLesen();if(!f||!f.laeuft||f.fertig)return;
+  try{fkAudioUrl=URL.createObjectURL(fkWav(fkSignale(f)));fkAudio=new Audio(fkAudioUrl);
+    if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:'iQ school Fokus',artist:'läuft'})}
+    fkAudio.play().catch(()=>{fkAudio=null;fkZeichnen()})}catch(e){fkAudio=null}}
+// ---------- Benachrichtigung ----------
+function fkErlaubnis(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}
+function fkMelden(titel,text){try{if(!('Notification' in window)||Notification.permission!=='granted'||!document.hidden)return;
+  const o={body:text,tag:'iq-fokus',renotify:true,requireInteraction:true,vibrate:[300,150,300],icon:'icon-192.png'};
+  const einfach=()=>{try{new Notification(titel,o)}catch(e){}};
+  if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r?r.showNotification(titel,o):einfach()).catch(einfach);else einfach()}catch(e){}}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 // ===================== KLAEREN UND LERNPAKET-RUECKFRAGE =====================
 function klaerenPrompt(fach,text){const kurz=String(text||'').replace(/^Klären:\s*/,''),anfang=kurz.replace(/…$/,'').trim();
   const e=(S.protokoll||[]).filter(x=>x.fach===fach&&x.unklar&&String(x.unklar).includes(anfang)).slice(-1)[0],name=fachInfo(fach).name;
@@ -2547,7 +2574,7 @@ function fkSpeichern(f){try{if(f)localStorage.setItem(FK_KEY,JSON.stringify(f));
 function fkPlan(min){const t=[];let rest=min,n=0;while(rest>0){const m=rest<=30?rest:25;t.push({art:'fokus',min:m});rest-=m;n++;if(rest>0)t.push({art:'pause',min:n%4===0?15:5})}return t}
 const fkUhr=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 const fkPlanText=t=>t.map(x=>x.art==='fokus'?`<span class="pill klein">◎ ${x.min} min</span>`:`<span class="pill klein">☕ ${x.min} min</span>`).join(' ');
-function fkStarten(min){const teile=fkPlan(min);fkSpeichern({min,teile,i:0,rest:teile[0].min*60,laeuft:true,seit:Date.now(),fokus:0,check:FK_CHECK,ja:0,nein:0,ohne:0,fertig:false});fkZeichnen()}
+function fkStarten(min){fkErlaubnis();const teile=fkPlan(min);fkSpeichern({min,teile,i:0,rest:teile[0].min*60,laeuft:true,seit:Date.now(),fokus:0,check:FK_CHECK,ja:0,nein:0,ohne:0,fertig:false});fkTonStart();fkZeichnen()}
 // Rechnet die seit dem letzten Mal vergangene Zeit ein (auch wenn das Handy kurz aus war)
 function fkFortschreiben(){const f=fkLesen();if(!f||!f.laeuft||f.fertig)return f;
   const jetzt=Date.now();let vergangen=(jetzt-f.seit)/1000;f.seit=jetzt;let meldung=null;
@@ -2564,7 +2591,7 @@ function fkFortschreiben(){const f=fkLesen();if(!f||!f.laeuft||f.fertig)return f
 function fkPopup(titel,text,knoepfe,art){let k=document.getElementById('fkPop');if(!k){k=document.createElement('div');k.id='fkPop';document.body.appendChild(k)}
   k.dataset.art=art||'info';k.style.cssText='position:fixed;left:12px;right:12px;bottom:20px;z-index:9000;max-width:420px;margin:0 auto';
   k.innerHTML=`<div class="karte" role="alertdialog" aria-label="${titel}" style="border:2px solid #00f2ff;box-shadow:0 10px 30px rgba(0,0,0,.5);margin:0"><b style="font-size:18px">${titel}</b><p class="mut" style="margin:6px 0 10px">${text}</p><div class="reihe" style="gap:8px;flex-wrap:wrap">${knoepfe.map((b,i)=>`<button class="${i?'klein':'haupt'}" data-fkantwort="${b[1]}">${b[0]}</button>`).join('')}</div></div>`;
-  try{erinnTon()}catch(e){}try{if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}}
+  if(!fkAudio){try{erinnTon()}catch(e){}}try{if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}if(art==='check'||titel!=='📋 Prompt kopiert')fkMelden(titel,String(text).replace(/<[^>]*>/g,''))}
 function fkZeichnen(){if(tab!=='fokus')return;const f=fkLesen(),ziel=$('#inhalt');
   if(!f){const t=fkPlan(fkWahl),gesamt=t.reduce((a,x)=>a+x.min,0),ende=new Date(Date.now()+gesamt*60000).toLocaleTimeString('de-AT').slice(0,5);
     ziel.innerHTML=`<h2>◎ Fokus</h2><div class="karte"><label class="feld"><span>Wie viele Minuten willst du dich konzentrieren?</span><input type="number" id="fkMin" min="5" max="240" step="5" value="${fkWahl}" inputmode="numeric"></label>
@@ -2577,14 +2604,16 @@ function fkZeichnen(){if(tab!=='fokus')return;const f=fkLesen(),ziel=$('#inhalt'
   ziel.innerHTML=f.fertig?`<h2>◎ Fokus</h2><div class="karte"><b style="font-size:20px">🎉 ${f.min} Minuten geschafft</b>${bilanz}<button class="haupt" data-fkende="1">Neue Runde</button></div>`
     :`<h2>◎ Fokus</h2><div class="karte" style="text-align:center;border-left:6px solid ${teil.art==='fokus'?'#00f2ff':'#ccff00'}"><p class="mut" style="margin:0">${teil.art==='fokus'?`Fokus ${nr} von ${anz}`:'☕ Pause'}${f.laeuft?'':' · angehalten'}</p>
     <div id="fkZeit" style="font-size:64px;font-weight:700;font-variant-numeric:tabular-nums">${fkUhr(f.rest)}</div>${bilanz}
-    <div class="reihe" style="gap:8px;justify-content:center;flex-wrap:wrap"><button class="haupt" data-fkpause="1">${f.laeuft?'Anhalten':'Weiter'}</button><button class="klein" data-fkende="1">Beenden</button></div></div>
+    <div class="reihe" style="gap:8px;justify-content:center;flex-wrap:wrap"><button class="haupt" data-fkpause="1">${f.laeuft?'Anhalten':'Weiter'}</button><button class="klein" data-fkende="1">Beenden</button>${f.laeuft&&!fkAudio?'<button class="klein" data-fkton="1">🔔 Ton wieder einschalten</button>':''}</div>
+    <p class="mut" style="font-size:13px;margin-bottom:0">Du kannst die App verlassen. Der Ton meldet sich – dreh die Medien-Lautstärke auf und schließ die App nicht ganz.</p></div>
     <p>${fkPlanText(f.teile.slice(f.i))}</p>`}
 function vFokus(){fkFortschreiben();fkZeichnen()}
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-fkmin],[data-fkstart],[data-fkpause],[data-fkende],[data-fkantwort]');if(!b)return;const d=b.dataset;
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-fkmin],[data-fkstart],[data-fkpause],[data-fkende],[data-fkton],[data-fkantwort]');if(!b)return;const d=b.dataset;
   if(d.fkmin){fkWahl=+d.fkmin;fkZeichnen()}
   else if(d.fkstart){fkStarten(fkWahl)}
-  else if(d.fkpause){const f=fkFortschreiben();if(f){f.laeuft=!f.laeuft;f.seit=Date.now();fkSpeichern(f);fkZeichnen()}}
-  else if(d.fkende){fkSpeichern(null);const k=document.getElementById('fkPop');if(k)k.remove();fkZeichnen()}
+  else if(d.fkpause){const f=fkFortschreiben();if(f){f.laeuft=!f.laeuft;f.seit=Date.now();fkSpeichern(f);if(f.laeuft)fkTonStart();else fkTonStopp();fkZeichnen()}}
+  else if(d.fkton){fkErlaubnis();fkTonStart();fkZeichnen()}
+  else if(d.fkende){fkTonStopp();fkSpeichern(null);const k=document.getElementById('fkPop');if(k)k.remove();fkZeichnen()}
   else if(d.fkantwort){const f=fkLesen();if(f){if(d.fkantwort==='ja')f.ja++;if(d.fkantwort==='nein'){f.nein++;try{toast('Okay. Atme durch und mach beim nächsten Schritt weiter.')}catch(x){}}fkSpeichern(f)}
     const k=document.getElementById('fkPop');if(k)k.remove();fkZeichnen()}});
 setInterval(()=>{const vorher=fkLesen();if(!vorher||!vorher.laeuft)return;const f=fkFortschreiben();if(tab!=='fokus')return;

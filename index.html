@@ -2575,6 +2575,8 @@ function fkPlan(min){const t=[];let rest=min,n=0;while(rest>0){const m=rest<=30?
 const fkUhr=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 const fkPlanText=t=>t.map(x=>x.art==='fokus'?`<span class="pill klein">◎ ${x.min} min</span>`:`<span class="pill klein">☕ ${x.min} min</span>`).join(' ');
 function fkStarten(min){fkErlaubnis();const teile=fkPlan(min);fkSpeichern({min,teile,i:0,rest:teile[0].min*60,laeuft:true,seit:Date.now(),fokus:0,check:FK_CHECK,ja:0,nein:0,ohne:0,fertig:false});fkTonStart();fkZeichnen()}
+function fkPauseStarten(min){fkErlaubnis();const teile=[{art:'pause',min}];fkSpeichern({nurPause:true,min,teile,i:0,rest:min*60,laeuft:true,seit:Date.now(),fokus:0,check:FK_CHECK,ja:0,nein:0,ohne:0,fertig:false});fkTonStart();fkZeichnen()}
+var fkPauseWahl=10;
 // Rechnet die seit dem letzten Mal vergangene Zeit ein (auch wenn das Handy kurz aus war)
 function fkFortschreiben(){const f=fkLesen();if(!f||!f.laeuft||f.fertig)return f;
   const jetzt=Date.now();let vergangen=(jetzt-f.seit)/1000;f.seit=jetzt;let meldung=null;
@@ -2582,7 +2584,8 @@ function fkFortschreiben(){const f=fkLesen();if(!f||!f.laeuft||f.fertig)return f
     if(f.rest<=0.001){f.i++;if(f.i>=f.teile.length){f.fertig=true;f.laeuft=false;meldung='ende'}else{f.rest=f.teile[f.i].min*60;meldung=f.teile[f.i].art}}}
   let pruefen=false;while(f.fokus>=f.check){f.check+=FK_CHECK;pruefen=true}
   fkSpeichern(f);
-  if(meldung==='ende')fkPopup('🎉 Geschafft!',`${f.min} Minuten Fokus sind um.`,[['Super','ok']]);
+  if(meldung==='ende'&&f.nurPause)fkPopup('☕ Pause vorbei',`${f.min} Minuten sind um. Weiter geht's.`,[['Okay','ok']]);
+  else if(meldung==='ende')fkPopup('🎉 Geschafft!',`${f.min} Minuten Fokus sind um.`,[['Super','ok']]);
   else if(meldung==='pause')fkPopup('☕ Pause',`${f.teile[f.i].min} Minuten Pause. Steh auf, trink etwas, schau weg vom Bildschirm.`,[['Okay','ok']]);
   else if(meldung==='fokus')fkPopup('◎ Pause vorbei','Weiter geht\'s. Handy zur Seite und dranbleiben.',[['Los','ok']]);
   else if(pruefen&&f.teile[f.i]&&f.teile[f.i].art==='fokus'){const k=document.getElementById('fkPop');if(k&&k.dataset.art==='check'){f.ohne++;fkSpeichern(f)}
@@ -2597,20 +2600,27 @@ function fkZeichnen(){if(tab!=='fokus')return;const f=fkLesen(),ziel=$('#inhalt'
     ziel.innerHTML=`<h2>◎ Fokus</h2><div class="karte"><label class="feld"><span>Wie viele Minuten willst du dich konzentrieren?</span><input type="number" id="fkMin" min="5" max="240" step="5" value="${fkWahl}" inputmode="numeric"></label>
     <div class="reihe" style="gap:6px;flex-wrap:wrap;margin:10px 0">${[15,25,45,60,90].map(m=>`<button class="klein" data-fkmin="${m}" aria-pressed="${m===fkWahl}">${m} min</button>`).join('')}</div>
     <p style="margin:6px 0">${fkPlanText(t)}</p><p class="mut">Mit Pausen ${gesamt} Minuten, fertig um ${ende}. Alle 5 Fokus-Minuten frage ich, ob du dabei bist.</p>
-    <button class="haupt" data-fkstart="1">Los geht's</button></div>`;
+    <button class="haupt" data-fkstart="1">Los geht's</button></div>
+    <h2>☕ Pause</h2><div class="karte" style="border-left:6px solid #ccff00"><div class="reihe" style="gap:6px;flex-wrap:wrap">${[5,10,15,20].map(m=>`<button class="klein" data-fkpmin="${m}" aria-pressed="${m===fkPauseWahl}">${m} min</button>`).join('')}</div>
+    <label class="feld" style="display:block;margin:10px 0"><span>Oder eigene Zeit in Minuten</span><input type="number" id="fkPMin" min="1" max="180" value="${fkPauseWahl}" inputmode="numeric"></label>
+    <p class="mut">Du wirst nur am Ende mit Ton erinnert.</p><button class="haupt" data-fkpstart="1">Pause starten</button></div>`;
+    $('#fkPMin').onchange=e=>{fkPauseWahl=Math.min(180,Math.max(1,Math.round(+e.target.value)||10));fkZeichnen()};
     $('#fkMin').onchange=e=>{fkWahl=Math.min(240,Math.max(5,Math.round(+e.target.value)||45));fkZeichnen()};return}
   const teil=f.teile[Math.min(f.i,f.teile.length-1)],nr=f.teile.slice(0,f.i+1).filter(x=>x.art==='fokus').length,anz=f.teile.filter(x=>x.art==='fokus').length;
   const bilanz=`<p class="mut">Dabei: ${f.ja} · abgelenkt: ${f.nein} · ohne Antwort: ${f.ohne}</p>`;
-  ziel.innerHTML=f.fertig?`<h2>◎ Fokus</h2><div class="karte"><b style="font-size:20px">🎉 ${f.min} Minuten geschafft</b>${bilanz}<button class="haupt" data-fkende="1">Neue Runde</button></div>`
+  ziel.innerHTML=f.fertig&&f.nurPause?`<h2>☕ Pause</h2><div class="karte"><b style="font-size:20px">Pause vorbei (${f.min} min)</b><p class="mut">Bereit für die nächste Runde?</p><button class="haupt" data-fkende="1">Zurück zur Auswahl</button></div>`
+    :f.fertig?`<h2>◎ Fokus</h2><div class="karte"><b style="font-size:20px">🎉 ${f.min} Minuten geschafft</b>${bilanz}<button class="haupt" data-fkende="1">Neue Runde</button></div>`
     :`<h2>◎ Fokus</h2><div class="karte" style="text-align:center;border-left:6px solid ${teil.art==='fokus'?'#00f2ff':'#ccff00'}"><p class="mut" style="margin:0">${teil.art==='fokus'?`Fokus ${nr} von ${anz}`:'☕ Pause'}${f.laeuft?'':' · angehalten'}</p>
-    <div id="fkZeit" style="font-size:64px;font-weight:700;font-variant-numeric:tabular-nums">${fkUhr(f.rest)}</div>${bilanz}
+    <div id="fkZeit" style="font-size:64px;font-weight:700;font-variant-numeric:tabular-nums">${fkUhr(f.rest)}</div>${f.nurPause?'':bilanz}
     <div class="reihe" style="gap:8px;justify-content:center;flex-wrap:wrap"><button class="haupt" data-fkpause="1">${f.laeuft?'Anhalten':'Weiter'}</button><button class="klein" data-fkende="1">Beenden</button>${f.laeuft&&!fkAudio?'<button class="klein" data-fkton="1">🔔 Ton wieder einschalten</button>':''}</div>
     <p class="mut" style="font-size:13px;margin-bottom:0">Du kannst die App verlassen. Der Ton meldet sich – dreh die Medien-Lautstärke auf und schließ die App nicht ganz.</p></div>
     <p>${fkPlanText(f.teile.slice(f.i))}</p>`}
 function vFokus(){fkFortschreiben();fkZeichnen()}
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-fkmin],[data-fkstart],[data-fkpause],[data-fkende],[data-fkton],[data-fkantwort]');if(!b)return;const d=b.dataset;
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-fkmin],[data-fkstart],[data-fkpmin],[data-fkpstart],[data-fkpause],[data-fkende],[data-fkton],[data-fkantwort]');if(!b)return;const d=b.dataset;
   if(d.fkmin){fkWahl=+d.fkmin;fkZeichnen()}
   else if(d.fkstart){fkStarten(fkWahl)}
+  else if(d.fkpmin){fkPauseWahl=+d.fkpmin;fkZeichnen()}
+  else if(d.fkpstart){const x=$('#fkPMin');if(x)fkPauseWahl=Math.min(180,Math.max(1,Math.round(+x.value)||fkPauseWahl));fkPauseStarten(fkPauseWahl)}
   else if(d.fkpause){const f=fkFortschreiben();if(f){f.laeuft=!f.laeuft;f.seit=Date.now();fkSpeichern(f);if(f.laeuft)fkTonStart();else fkTonStopp();fkZeichnen()}}
   else if(d.fkton){fkErlaubnis();fkTonStart();fkZeichnen()}
   else if(d.fkende){fkTonStopp();fkSpeichern(null);const k=document.getElementById('fkPop');if(k)k.remove();fkZeichnen()}

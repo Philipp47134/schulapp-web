@@ -216,6 +216,13 @@ async function eingang(d){
   return [{ok:true,datei:pfad},200];
 }
 
+async function feedback(d){
+  const fach=String(d.fach||'').trim(),block=String(d.block||'').slice(0,4000);
+  if(!fach||/[\/\\]/.test(fach)||fach.startsWith('.')||!block)return [{ok:false,fehler:'ungültig'},400];
+  const pfad=`über mich/${fach}/Lernpaket-Feedback.md`,z=await eine(pfad);
+  const ok=z?await aendern(z,z.inhalt.replace(/\s*$/,'')+'\n\n'+block):(await anlegen(pfad,`# Rückmeldungen zu Lernpaketen – ${fach}\n\n${block}`)).length>0;
+  return ok?[{ok:true,datei:pfad},200]:[{ok:false,fehler:'gleichzeitig geändert'},409];
+}
 async function api(weg,opt){
   const d=opt&&opt.body?JSON.parse(opt.body):null;
   if(!lesen())return [{ok:false,fehler:'nicht angemeldet'},401];
@@ -225,6 +232,7 @@ async function api(weg,opt){
   if(weg==='/api/ordner/stand'||weg==='/api/ordner')return [await ordner(weg==='/api/ordner'),200];
   if(weg==='/api/hue')return [await hue(d),200];
   if(weg==='/api/eingang')return eingang(d);
+  if(weg==='/api/feedback')return feedback(d);
   return [{ok:false,fehler:'unbekannt'},404];
 }
 window.fetch=async function(ziel,opt){
@@ -485,7 +493,7 @@ function jetztNaechstes(d,j){d=d||heute();j=j==null?laborJetztMin():j;let P;try{
   const naechst=L.find(b=>b.von>j&&b!==jetzt)||null;
   const frei=!jetzt?((P.luecken||[]).find(l=>l.von<=j&&l.bis>j)||null):null;
   return {jetzt,naechst,frei}}
-function jetztLos(b){if(!b)return '';if(b.lpid||((b.typ==='lernen'||b.typ==='klaeren'||b.typ==='ueben')&&b.fach&&!b.lpbest))return `<button class="klein haupt" data-lfstart="${lfMerken(b)}" data-jlos>Los</button>`;
+function jetztLos(b){if(!b)return '';if(b.typ==='klaeren'&&b.fach&&!b.lpid)return `<button class="klein haupt" data-klaeren="${esc(b.fach)}" data-kltext="${esc(b.text)}" data-jlos>Los</button>`;if(b.lpid||((b.typ==='lernen'||b.typ==='klaeren'||b.typ==='ueben')&&b.fach&&!b.lpbest))return `<button class="klein haupt" data-lfstart="${lfMerken(b)}" data-jlos>Los</button>`;
   if(b.lpbest)return `<button class="klein haupt" data-lpbest="${esc(b.lpbest)}" data-jlos>Bestellen</button>`;
   if((b.typ==='lernen'||b.typ==='klaeren'||b.typ==='ueben')&&b.fach)return `<button class="klein haupt" data-lern="${esc(b.fach)}" data-jlos>Los</button>`;
   if(b.typ==='training')return `<button class="klein haupt" data-train="M" data-jlos>Los</button>`;return ''}
@@ -762,7 +770,7 @@ function planHtml(d){const P=tagesplan(d),E=S.einst,zielF=+E.minFrei||0,voll=lab
   ${zl.map(b=>{const [farbe,ic]=b.typ==='frei'?['transparent','🎈']:b.typ==='pause'?['#5d6b85','☕']:(TYPSTIL[b.typ]||['#8fa1b2','•']);const todo=TODO_TYPEN.includes(b.typ),k=blockKey(b);if(todo)PB[d][k]=b;const vorbei=b.bis<=jetzt;
     return `<div class="pqz pzeile" data-typ="${b.typ}" data-tag="${d}" data-von="${b.von}" data-bis="${b.bis}" style="align-items:center;border-left:4px ${b.typ==='frei'?'dashed var(--line)':'solid '+farbe};padding-left:8px;${vorbei?'opacity:.5;':''}${todo&&istErl(d,k)?'opacity:.45;text-decoration:line-through;':''}${b.typ==='frei'?'color:var(--ok);':''}">
       <span style="min-width:96px;font-size:14px"><b>${zuZeit(b.von)}${b.bis>b.von?'–'+zuZeit(b.bis):''}</b></span><span style="flex:1">${ic} ${b.fach?chip(b.fach)+' ':''}${esc(b.text)}${b.warum&&b.warum!=='fix'&&b.warum!=='frei'?`<br><span class="mut" style="font-size:12px">${b.rang?'Rang '+b.rang+' · ':''}${esc(b.warum)}</span>`:''}</span>
-      ${todo&&b.verschoben&&!istErl(d,k)?'<span class="mut" style="font-size:13px">↪ verschoben</span>':todo?`<label class="reihe" style="gap:4px;font-size:13px"><input type="checkbox" ${todo&&istErl(d,k)?'checked data-pundo':'data-pdone'}="${esc(k)}" data-pd="${d}" style="min-height:auto;width:20px;height:20px">fertig</label>`:''}${b.lpid?`<button class="klein haupt" data-lpgo="${esc(b.lpid)}|${esc(b.schritt)}">los</button>`:b.lpbest?`<button class="klein haupt" data-lpbest="${esc(b.lpbest)}">bestellen</button>`:(b.typ==='lernen'||b.typ==='klaeren'||b.typ==='ueben')&&b.fach?`<button class="klein" data-lern="${esc(b.fach)}">los</button>`:''}${b.typ==='training'?`<button class="klein" data-train="M">los</button>`:''}</div>`}).join('')}
+      ${todo&&b.verschoben&&!istErl(d,k)?'<span class="mut" style="font-size:13px">↪ verschoben</span>':todo?`<label class="reihe" style="gap:4px;font-size:13px"><input type="checkbox" ${todo&&istErl(d,k)?'checked data-pundo':'data-pdone'}="${esc(k)}" data-pd="${d}" style="min-height:auto;width:20px;height:20px">fertig</label>`:''}${b.lpid?`<button class="klein haupt" data-lpgo="${esc(b.lpid)}|${esc(b.schritt)}">los</button>`:b.lpbest?`<button class="klein haupt" data-lpbest="${esc(b.lpbest)}">bestellen</button>`:b.typ==='klaeren'&&b.fach?`<button class="klein" data-klaeren="${esc(b.fach)}" data-kltext="${esc(b.text)}">los</button>`:(b.typ==='lernen'||b.typ==='ueben')&&b.fach?`<button class="klein" data-lern="${esc(b.fach)}">los</button>`:''}${b.typ==='training'?`<button class="klein" data-train="M">los</button>`:''}</div>`}).join('')}
   ${voll?`<div class="pqz" style="border-left:4px solid #8fa1b2;padding-left:8px"><span style="min-width:96px"><b>${zuZeit(P.schlaf)}</b></span><span>🌙 Schlafen gehen</span></div>`:''}
   ${gruppe('morgen').length+gruppe('ziel').length?`<p class="mut" style="margin-top:8px">↪ Auf später verschoben (noch rechtzeitig): ${gruppe('morgen').concat(gruppe('ziel')).map(x=>esc(x.text)+(x.grund==='ziel'?' <i>(Tagesziel erreicht)</i>':'')).join(' · ')}</p>`:''}
   ${gruppe('kann').length?`<p class="mut">✂ Heute gestrichen (Kann): ${gruppe('kann').map(x=>esc(x.text)).join(' · ')}</p>`:''}
@@ -1146,7 +1154,7 @@ function lpParse(md,pfad){const T=String(md||''),kopf={},teile={};let titel=(T.m
   P.check=[[P.fach,'Fach erkannt'],[P.folien.length>=3,`${P.folien.length} Folien (mind. 3)`],[P.blatt.length>=1&&P.blatt.every(b=>b.kern.length>=2),`${P.blatt.length} Themen fürs Leere Blatt, je mind. 2 Kernpunkte`],
     [P.test1&&P.test1.aufg.length>=3&&P.test1.aufg.every(a=>a.loesung||a.opt.some(o=>o.r)),`Probetest 1: ${P.test1?P.test1.aufg.length:0} Aufgaben, alle mit Lösung`],[!!P.test2,'Probetest 2 vorhanden'],[P.begriffe.length>=3,`${P.begriffe.length} Begriffe (mind. 3)`]].map(([ok,t])=>({ok:!!ok,t}));
   return P}
-function lpAusListe(L){const alle=L.filter(x=>x.text!=null&&/^lernpakete\/.+\.md$/i.test(pfadNorm(x.pfad).toLowerCase())).map(x=>{const P=lpParse(x.text,pfadNorm(x.pfad));P.inhalt=kurzHash(x.text);lpMcCheck(P);P.geaendert=+x.geaendert||0;return P}).filter(p=>p.fach);lpVersionen(alle);const sk=p=>p.pruefDatum||datumAus(p.erstellt)||'';S.lernpakete=alle.sort((a,b)=>sk(b)>sk(a)?1:sk(b)<sk(a)?-1:b.geaendert-a.geaendert);lpPraesSammeln(L)}
+function lpAusListe(L){const alle=L.filter(x=>x.text!=null&&/^lernpakete\/.+\.md$/i.test(pfadNorm(x.pfad).toLowerCase())).map(x=>{const P=lpParse(x.text,pfadNorm(x.pfad));P.inhalt=kurzHash(x.text);lpMcCheck(P);P.geaendert=+x.geaendert||0;return P}).filter(p=>p.fach&&!fbErledigt(L).has(p.pfad));lpVersionen(alle);setTimeout(fbFragen,1500);const sk=p=>p.pruefDatum||datumAus(p.erstellt)||'';S.lernpakete=alle.sort((a,b)=>sk(b)>sk(a)?1:sk(b)<sk(a)?-1:b.geaendert-a.geaendert);lpPraesSammeln(L)}
 const lpVon=fk=>(S.lernpakete||[]).filter(p=>p.fach===fk&&!(S.lpVerworfen||{})[p.id]);
 const lpZu=t=>{const L=lpVon(t.fach);return L.find(p=>p.pruefDatum===t.datum)||L.find(p=>!p.pruefDatum||p.pruefDatum>=heute())||null};
 const lpGet=id=>(S.lernpakete||[]).find(p=>p.id===id);
@@ -2474,6 +2482,62 @@ function vTraining(){// D-77 + PH-10: nur Fortschritt, gerechnet wird mit dem Ma
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mogo]');if(b){tab='training';trainAnsicht='fortschritt';malen()}});
 window.addEventListener('storage',e=>{if(e.key===MKEY){if(tab==='heute')vHeute();abgleichBald()}});
 wiederherstellen();malen();untisLaden();abgleichen('start');setInterval(()=>abgleichen('takt'),120000);
+// ===================== KLAEREN UND LERNPAKET-RUECKFRAGE =====================
+function klaerenPrompt(fach,text){const kurz=String(text||'').replace(/^Klären:\s*/,''),anfang=kurz.replace(/…$/,'').trim();
+  const e=(S.protokoll||[]).filter(x=>x.fach===fach&&x.unklar&&String(x.unklar).includes(anfang)).slice(-1)[0],name=fachInfo(fach).name;
+  return `iQ school – Klären
+Fach: ${name}
+Unklar aus dem Unterricht${e&&e.datum?' ('+fmtD(e.datum)+')':''}: „${e?e.unklar:kurz}“
+
+Schau in Supabase (Projekt „Schulapp“, Tabelle public.dateien, über den Supabase-Konnektor) nach, was wir dazu gemacht haben: pfad beginnt mit Schulalltag/, Schulmaterial/ oder über mich/ beim Fach ${name}. Nur lesen, nichts ändern.
+Ist nicht klar, was genau gemeint ist, frag mich zuerst.
+Dann erkläre es mir einfach, in kleinen Schritten, mit 2–3 Beispielen.
+Danach stell mir 3 kurze Übungen, eine nach der anderen, und korrigiere sie.
+Wenn ich falsch liege, erkläre mir den Fehler, ohne gleich die Lösung zu verraten.`}
+document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-klaeren]');if(!b)return;
+  const t=klaerenPrompt(b.dataset.klaeren,b.dataset.kltext),link=String(S.einst.claudeLinkLernen||'').trim(),ok=/^https:\/\/claude\.ai\//.test(link);
+  const kop=await kopieren(t);if(ok)window.open(link,'_blank','noopener');
+  fkPopup(kop?'📋 Prompt kopiert':'Prompt markieren und kopieren',kop?`Jetzt in Claude ${ok?'':'im Projekt <b>Lernen</b> '}einfügen.`:`<textarea rows="8" style="width:100%" readonly>${esc(t)}</textarea>`,[['Okay','ok']])});
+
+var fbGefragt=false;
+function fbErledigt(L){const weg=new Set();(L||[]).forEach(x=>{if(x.text&&/lernpaket-feedback\.md$/i.test(pfadNorm(x.pfad).normalize('NFC')))(x.text.match(/^Paket: .*$/gm)||[]).forEach(z=>weg.add(z.slice(7).trim()))});return weg}
+const fbDatum=P=>P.pruefDatum||((String(P.pfad).match(/\/(\d{4}-\d{2}-\d{2})_[^/]*\//)||[])[1])||'';
+function fbOffen(){return (S.lernpakete||[]).filter(P=>{const d=fbDatum(P);return d&&d<heute()&&!(S.lpVerworfen||{})[P.id]&&/^lernpakete\//i.test(P.pfad||'')})}
+function fbFragen(){if(fbGefragt||S.ordnerModus==='beispiel'||document.getElementById('fbBox'))return;
+  let spaeter='';try{spaeter=localStorage.getItem('iq-fb-spaeter')||''}catch(e){}if(spaeter===heute())return;
+  const L=fbOffen();if(!L.length)return;fbGefragt=true;fbZeigen(L[0],L.length)}
+function fbZeigen(P,anz){const d=document.createElement('div');d.id='fbBox';
+  d.style.cssText='position:fixed;inset:0;z-index:8000;background:rgba(5,10,15,.75);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto';
+  d.innerHTML=`<div class="karte" role="dialog" aria-label="Lernpaket bewerten" style="max-width:440px;width:100%;max-height:92vh;overflow:auto;margin:0;border:2px solid #00f2ff">
+  <b style="font-size:18px">Die Prüfung ist vorbei. Wie hat dir das Lernpaket geholfen?</b><p class="mut" style="margin:6px 0">${chip(P.fach)} ${esc(P.titel)} · ${esc(fmtD(fbDatum(P)))}${anz>1?` · noch ${anz-1} weitere`:''}</p>
+  <div class="reihe" style="gap:6px;flex-wrap:wrap">${['gar nicht','wenig','mittel','gut','sehr gut'].map((n,i)=>`<button class="klein" data-fbnote="${i+1}" aria-pressed="false">${i+1} · ${n}</button>`).join('')}</div>
+  <label class="feld" style="display:block;margin-top:10px"><span>Was hat dir geholfen?</span><textarea id="fbGut" rows="2" style="width:100%"></textarea></label>
+  <label class="feld" style="display:block"><span>Was hat gefehlt oder war nicht gut?</span><textarea id="fbFehlt" rows="2" style="width:100%"></textarea></label>
+  <p id="fbMeld" style="color:var(--red);margin:4px 0" role="alert"></p>
+  <div class="reihe" style="gap:8px;flex-wrap:wrap"><button class="haupt" data-fbx="speichern">Speichern und Paket entfernen</button><button class="klein" data-fbx="spaeter">Später</button><button class="klein" data-fbx="ohne">Ohne Bewertung entfernen</button></div></div>`;
+  d.dataset.lp=P.id;document.body.appendChild(d)}
+document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-fbnote],[data-fbx]');if(!b)return;const box=document.getElementById('fbBox');if(!box)return;
+  if(b.dataset.fbnote){box.dataset.note=b.dataset.fbnote;box.querySelectorAll('[data-fbnote]').forEach(x=>{const an=x===b;x.setAttribute('aria-pressed',an);x.style.borderColor=an?'#00f2ff':''});return}
+  const was=b.dataset.fbx;
+  if(was==='spaeter'){try{localStorage.setItem('iq-fb-spaeter',heute())}catch(x){}box.remove();return}
+  const P=lpGet(box.dataset.lp),meld=box.querySelector('#fbMeld');if(!P){box.remove();return}
+  if(was==='speichern'&&!box.dataset.note){meld.textContent='Tippe zuerst an, wie sehr es geholfen hat (1–5).';return}
+  const fach=(String(P.pfad).split('/')[1]||fachInfo(P.fach).name),zeile=x=>String(x||'').trim().replace(/\s*\n\s*/g,' ')||'–';
+  const block=`## ${P.titel} (${fbDatum(P)})
+Paket: ${P.pfad}
+Bewertet am: ${heute()}
+`+(was==='ohne'?`Keine Bewertung.
+`:`Geholfen (1 gar nicht – 5 sehr gut): ${box.dataset.note}
+Was geholfen hat: ${zeile(box.querySelector('#fbGut').value)}
+Was gefehlt hat: ${zeile(box.querySelector('#fbFehlt').value)}
+`);
+  b.disabled=true;meld.textContent='';
+  try{const r=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fach,block})});const a=await r.json();if(!a.ok)throw new Error(a.fehler||'Fehler')}
+  catch(x){b.disabled=false;meld.textContent='Speichern hat nicht geklappt. Bist du online? Das Paket bleibt erhalten.';return}
+  S.lpVerworfen=S.lpVerworfen||{};S.lpVerworfen[P.id]={datum:heute(),grund:'Prüfung vorbei, bewertet'};sp();box.remove();malen();
+  try{toast('Gespeichert. Das Lernpaket ist aus der App entfernt.')}catch(x){}
+  const L=fbOffen();if(L.length)fbZeigen(L[0],L.length)});
+
 // ===================== REITER FOKUS =====================
 // Fokuszeit wählen, die App plant Pausen ein und fragt alle 5 Fokus-Minuten, ob du dabei bist.
 var FK_KEY='iq-fokus',FK_CHECK=300,fkWahl=45;

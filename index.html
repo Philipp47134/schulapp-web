@@ -344,7 +344,7 @@ function schulalltagAbschnitte(text){text=String(text||'');if(/^##\s+/m.test(tex
   Z.forEach((z,i)=>{const t=z.trim();if(t&&!punkt(z)&&!/^#\s/.test(t)){let n=i+1;while(n<Z.length&&!Z[n].trim())n++;
     if(n<Z.length&&feld(Z[n])){cur=[t.replace(/^#+\s*/,'').replace(/\*\*/g,'').trim()];out.push(cur);return}}if(cur)cur.push(z)});
   return out.map(a=>a.join('\n'))}
-function ordnerAuswerten(L){const h=heute(),neuA=[],neuT=[],noten=[],prot=[],ueben=[],stil={},mat={},einsch={},aktiviert=new Set();const altA=new Map(S.aufgaben.map(a=>[a.id,a]));
+function ordnerAuswerten(L){const h=heute(),neuA=[],neuT=[],noten=[],prot=[],ueben=[],stil={},mat={},einsch={},zurueck=[],aktiviert=new Set();const altA=new Map(S.aufgaben.map(a=>[a.id,a]));
   L=L.map(x=>Object.assign({},x,{pfad:pfadNorm(x.pfad)}));const md=L.filter(x=>x.text!=null),lo=x=>x.pfad.toLowerCase();
   const merkeFach=f=>{const x=S.einst.faecher.find(y=>y.kurz===f);if(x&&!x.aktiv){x.aktiv=true;aktiviert.add(f)}};
   // 1 Hausübungen
@@ -355,6 +355,7 @@ function ordnerAuswerten(L){const h=heute(),neuA=[],neuT=[],noten=[],prot=[],ueb
   // 2 Prüfungsübersicht: Termine + Noten (Noten kommen nur von hier – keine Handeingabe mehr)
   md.filter(x=>/prüfungsübersicht\.md$/.test(lo(x))).forEach(x=>mdTabelle(x.text).forEach(r=>{const roh=spalte(r,'fach'),fach=fachKurz(roh);if(!fach)return;const artT=spalte(r,'art'),art=artAus(artT),datum=datumAus(spalte(r,'datum')),zur=datumAus(spalte(r,'zurück')),nm=spalte(r,'note').match(/\b([1-5])\b/);
     if(datum){merkeFach(fach);neuT.push({id:'o'+kurzHash(fach+art+datum),art,fach,datum,text:kurzTxt(artT,60),quelle:'ordner',lernFach:fach==='NAWI'&&/chem/i.test(roh)?'CH':fach})}
+    if(datum&&(zur||nm))zurueck.push(fach+'|'+datum);// zurückbekommen: erst dann fragt die App nach dem Lernpaket
     if(nm){const nd=zur||datum||h;noten.push({id:'o'+kurzHash(fach+art+nd+nm[1]),fach,art,datum:nd,note:nm[1],notiz:'aus Prüfungsübersicht',quelle:'ordner'});const e=einsch[fach]=einsch[fach]||{};if(!e.notenDatum||nd>=e.notenDatum){e.lehrer=+nm[1];e.notenDatum=nd}}}));
   // 3 Schulalltag
   md.filter(x=>/^schulalltag\/\d{4}-\d{2}-\d{2}[^/]*\.md$/.test(lo(x))).forEach(x=>{const datum=x.pfad.split('/')[1].slice(0,10);
@@ -387,7 +388,7 @@ function ordnerAuswerten(L){const h=heute(),neuA=[],neuT=[],noten=[],prot=[],ueb
     const roh=x.text.split(/^Status:.*$/mi)[1]||'';return {datei:x.pfad,datum:dz.trim(),status:/erledigt|fertig|done/i.test(st)?'erledigt':'offen',text:kurzTxt(roh,160)}}).sort((a,b)=>a.datei<b.datei?1:-1);
   S.eingang=eingang;moLesen(L);
   S.aufgaben=S.aufgaben.filter(a=>a.quelle!=='ordner').concat(neuA);S.termine=S.termine.filter(t=>t.quelle!=='ordner').concat(neuT);S.noten=(S.noten||[]).filter(n=>n.quelle!=='ordner').concat(noten);
-  grunddatenAnwenden(L);S.protokoll=prot;S.ueben=ueben;lpAusListe(L);S.lehrerstilO=stil;S.material=mat;S.einschaetzung=einsch;
+  grunddatenAnwenden(L);S.protokoll=prot;S.ueben=ueben;lpAusListe(L);S.lehrerstilO=stil;S.material=mat;S.einschaetzung=einsch;S.pruefZurueck=zurueck;
   S.ordnerInfo={zeit:new Date().toISOString(),n:L.length,texte:md.length,fotos:L.filter(x=>/\.(jpe?g|png|heic|webp)$/i.test(x.pfad)).length,aktiviert:[...aktiviert],
     dateien:L.filter(x=>!/\/\.keep$|^\.keep$/.test(x.pfad)).sort((a,b)=>b.geaendert-a.geaendert).slice(0,200).map(x=>({p:anzeigePfad(x.pfad),g:x.geaendert}))};sp()}
 // --- Beispiel-Ordner (nur Labor): gleiches Format wie der echte Ordner, erfundene Inhalte, keine Namen ---
@@ -2529,14 +2530,15 @@ document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&
 var fbGefragt=false;
 function fbErledigt(L){const weg=new Set();(L||[]).forEach(x=>{if(x.text&&/lernpaket-feedback\.md$/i.test(pfadNorm(x.pfad).normalize('NFC')))(x.text.match(/^Paket: .*$/gm)||[]).forEach(z=>weg.add(z.slice(7).trim()))});return weg}
 const fbDatum=P=>P.pruefDatum||((String(P.pfad).match(/\/(\d{4}-\d{2}-\d{2})_[^/]*\//)||[])[1])||'';
-function fbOffen(){return (S.lernpakete||[]).filter(P=>{const d=fbDatum(P);return d&&d<heute()&&!(S.lpVerworfen||{})[P.id]&&/^lernpakete\//i.test(P.pfad||'')})}
+// Gefragt wird erst, wenn die Prüfung laut Prüfungsübersicht zurück ist (Rückgabedatum oder Note)
+function fbOffen(){return (S.lernpakete||[]).filter(P=>{const d=fbDatum(P);return d&&d<heute()&&(S.pruefZurueck||[]).includes(P.fach+'|'+d)&&!(S.lpVerworfen||{})[P.id]&&/^lernpakete\//i.test(P.pfad||'')})}
 function fbFragen(){if(fbGefragt||S.ordnerModus==='beispiel'||document.getElementById('fbBox'))return;
   let spaeter='';try{spaeter=localStorage.getItem('iq-fb-spaeter')||''}catch(e){}if(spaeter===heute())return;
   const L=fbOffen();if(!L.length)return;fbGefragt=true;fbZeigen(L[0],L.length)}
 function fbZeigen(P,anz){const d=document.createElement('div');d.id='fbBox';
   d.style.cssText='position:fixed;inset:0;z-index:8000;background:rgba(5,10,15,.75);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto';
   d.innerHTML=`<div class="karte" role="dialog" aria-label="Lernpaket bewerten" style="max-width:440px;width:100%;max-height:92vh;overflow:auto;margin:0;border:2px solid #00f2ff">
-  <b style="font-size:18px">Die Prüfung ist vorbei. Wie hat dir das Lernpaket geholfen?</b><p class="mut" style="margin:6px 0">${chip(P.fach)} ${esc(P.titel)} · ${esc(fmtD(fbDatum(P)))}${anz>1?` · noch ${anz-1} weitere`:''}</p>
+  <b style="font-size:18px">Du hast die Prüfung zurück. Wie hat dir das Lernpaket geholfen?</b><p class="mut" style="margin:6px 0">${chip(P.fach)} ${esc(P.titel)} · ${esc(fmtD(fbDatum(P)))}${anz>1?` · noch ${anz-1} weitere`:''}</p>
   <div class="reihe" style="gap:6px;flex-wrap:wrap">${['gar nicht','wenig','mittel','gut','sehr gut'].map((n,i)=>`<button class="klein" data-fbnote="${i+1}" aria-pressed="false">${i+1} · ${n}</button>`).join('')}</div>
   <label class="feld" style="display:block;margin-top:10px"><span>Was hat dir geholfen?</span><textarea id="fbGut" rows="2" style="width:100%"></textarea></label>
   <label class="feld" style="display:block"><span>Was hat gefehlt oder war nicht gut?</span><textarea id="fbFehlt" rows="2" style="width:100%"></textarea></label>

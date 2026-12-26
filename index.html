@@ -241,17 +241,24 @@ window.fetch=async function(ziel,opt){
   return new Response(JSON.stringify(daten),{status,headers:{'Content-Type':'application/json'}});
 };
 
+// Bietet dem Passwortmanager des Browsers die Anmeldedaten zum Speichern an (Chrome/Edge; andere erkennen das Formular selbst).
+// Darf die Anmeldung nie aufhalten: hoechstens 1,5 s warten, Fehler ignorieren.
+async function browserMerken(f){
+  if(!window.PasswordCredential)return;
+  try{const id=f.email.value.trim();
+    await Promise.race([navigator.credentials.store(new PasswordCredential({id,name:id,password:f.password.value})),new Promise(ok=>setTimeout(ok,1500))])}catch(e){}
+}
 function anmeldung(){
   if(!document.body){addEventListener('DOMContentLoaded',anmeldung);return}
   if(document.getElementById('sbLogin'))return;
   const d=document.createElement('div');d.id='sbLogin';
   d.style.cssText='position:fixed;inset:0;z-index:99999;background:#121821;color:#fff;display:flex;align-items:center;justify-content:center;padding:20px';
-  d.innerHTML='<form style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:320px"><b style="font-size:22px">iQ school – Anmelden</b><input name="email" type="email" placeholder="E-Mail" autocomplete="username" required style="padding:12px;font-size:16px"><input name="passwort" type="password" placeholder="Passwort" autocomplete="current-password" required style="padding:12px;font-size:16px"><button style="padding:12px;font-size:16px;font-weight:700">Anmelden</button><span role="alert" style="color:#ff8a8a"></span></form>';
+  d.innerHTML='<form method="post" style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:320px"><b style="font-size:22px">iQ school – Anmelden</b><input id="sbEmail" name="email" type="email" placeholder="E-Mail" aria-label="E-Mail" autocomplete="username" required style="padding:12px;font-size:16px"><input id="sbPasswort" name="password" type="password" placeholder="Passwort" aria-label="Passwort" autocomplete="current-password" required style="padding:12px;font-size:16px"><button type="submit" style="padding:12px;font-size:16px;font-weight:700">Anmelden</button><span role="alert" style="color:#ff8a8a"></span></form>';
   document.body.appendChild(d);
   d.firstChild.onsubmit=async e=>{e.preventDefault();const f=e.target,m=f.querySelector('[role=alert]');m.textContent='…';
-    try{const r=await auth('password',{email:f.email.value.trim(),password:f.passwort.value});
+    try{const r=await auth('password',{email:f.email.value.trim(),password:f.password.value});
       if(!r.ok){m.textContent='E-Mail oder Passwort stimmt nicht.';return}
-      merken(await r.json());location.reload()}
+      merken(await r.json());await browserMerken(f);location.reload()}
     catch(x){m.textContent='Keine Verbindung zu Supabase.'}};
 }
 window.iqAbmelden=()=>{localStorage.removeItem(SITZUNG);location.reload()};

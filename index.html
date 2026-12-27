@@ -223,6 +223,16 @@ async function feedback(d){
   const ok=z?await aendern(z,z.inhalt.replace(/\s*$/,'')+'\n\n'+block):(await anlegen(pfad,`# Rückmeldungen zu Lernpaketen – ${fach}\n\n${block}`)).length>0;
   return ok?[{ok:true,datei:pfad},200]:[{ok:false,fehler:'gleichzeitig geändert'},409];
 }
+// Training.html neben das Lernpaket legen (fertige Lernseite, die jemand anderer gebaut hat)
+async function training(d){
+  const paket=norm(d.paket),text=String(d.text||'');
+  if(!/^lernpakete\/.+\.md$/i.test(paket)||!/<html[\s>]/i.test(text)||text.length>3000000)return [{ok:false,fehler:'ungültig'},400];
+  const md=(await alle('pfad')).map(x=>x.pfad).find(p=>norm(p)===paket);
+  if(!md)return [{ok:false,fehler:'Lernpaket nicht gefunden'},404];
+  const pfad=md.replace(/[^/]+$/,'Training.html'),z=await eine(pfad);
+  const ok=z?await aendern(z,text):(await anlegen(pfad,text)).length>0;
+  return ok?[{ok:true,datei:pfad},200]:[{ok:false,fehler:'gleichzeitig geändert'},409];
+}
 async function api(weg,opt){
   const d=opt&&opt.body?JSON.parse(opt.body):null;
   if(!lesen())return [{ok:false,fehler:'nicht angemeldet'},401];
@@ -233,6 +243,7 @@ async function api(weg,opt){
   if(weg==='/api/hue')return [await hue(d),200];
   if(weg==='/api/eingang')return eingang(d);
   if(weg==='/api/feedback')return feedback(d);
+  if(weg==='/api/training')return training(d);
   return [{ok:false,fehler:'unbekannt'},404];
 }
 window.fetch=async function(ziel,opt){
@@ -1228,12 +1239,13 @@ function lernpaketKarte(fk){const L=lpVon(fk),P=L[0],best=(S.lpBestellt||{})[fk]
   ${frei?'':`<div class="warn" style="margin-top:8px"><b>Noch nicht geprüft.</b> Klick dich kurz durch die Präsentation: Passt der Stoff zu dem, was ihr wirklich macht? Dann freigeben (R-19).<div class="reihe" style="margin-top:6px"><button class="klein haupt" data-lpfrei="${P.id}">✔ Passt – freigeben</button></div></div>`}
   ${fehlt.length?`<p class="mut" style="color:var(--orange)">Format-Check: ${fehlt.map(c=>'⚠ '+esc(c.t)).join(' · ')}</p>`:''}
   ${lpSystemZeile(P)}<div style="margin-top:8px">${lpSchritteVon(P).map(([s,n])=>{const da=LP_DA[s]?LP_DA[s](P):s==='test2'?!!P.test2:s==='test1'?!!P.test1:s==='folien'?(P.folien.length||P.hatPraes):LP_BLATTARTEN.includes(s)?P.blatt.length:P.begriffe.length;
-    return `<div class="pqz"><span style="flex:1">${lpSchrittErl(P.id,s)?'✔':'○'} ${esc(n)}${lpWarteText(P,s)}${s.startsWith('test')&&lpErgebnis(P.id,s)?` <span class="mut">· zuletzt ${lpErgebnis(P.id,s)}</span>`:''}${s==='blatt'&&lpBlattStand(P)?` <span class="mut">· ${lpBlattStand(P)}</span>`:''}</span>${da?`<button class="klein${s===lpNaechster(P.id)?' haupt':''}" data-lpgo="${P.id}|${s}">öffnen</button>`:'<span class="mut">fehlt</span>'}</div>`}).join('')}${lpExtrasHtml(P)}</div>
+    return `<div class="pqz"><span style="flex:1">${lpSchrittErl(P.id,s)?'✔':'○'} ${esc(n)}${lpWarteText(P,s)}${s.startsWith('test')&&lpErgebnis(P.id,s)?` <span class="mut">· zuletzt ${lpErgebnis(P.id,s)}</span>`:''}${s==='blatt'&&lpBlattStand(P)?` <span class="mut">· ${lpBlattStand(P)}</span>`:''}</span>${da?`<button class="klein${s===lpNaechster(P.id)?' haupt':''}" data-lpgo="${P.id}|${s}">öffnen</button>`:'<span class="mut">fehlt</span>'}</div>`}).join('')}${lpExtrasHtml(P)}${ltKarte(P)}</div>
   <div class="reihe" style="margin-top:6px">${lpNeuKnoepfe(P,fk)}${P.hatPraes?'':`<button class="klein haupt" data-lppraes="${P.id}">🎞 Interaktive Präsentation nachbestellen</button>`}</div><p class="mut" id="lpMeld" style="font-size:13px"></p></div>`}
 function lpErgebnis(id,s){const r=(((S.lpTests||{})[id]||{})[s]||[]).slice(-1)[0];return r?`${r.p}/${r.max} P. (${fmtD(r.datum)})`:''}
 function lpBlattStand(P){const R=(S.lpBlatt||{})[P.id]||{},n=P.blatt.filter((b,i)=>R[i]).length;return n?`${n}/${P.blatt.length} Themen geübt`:''}
 // ---------- Ansichten ----------
-function vLernpaket(){const P=lpGet(lpAnsicht.id);if(!P){lpAnsicht=null;vLernen();return}const s=lpAnsicht.s,zur=`<button class="klein" id="lpZurueck">← ${esc(fachInfo(P.fach).kurz)} · Lernpaket</button>`;
+function vLernpaket(){const P=lpGet(lpAnsicht.id);if(!P){lpAnsicht=null;vLernen();return}if(lpAnsicht.s==='training'&&ltOffen(P.id))return;// laufendes Training nicht neu laden
+  const s=lpAnsicht.s,zur=`<button class="klein" id="lpZurueck">← ${esc(fachInfo(P.fach).kurz)} · Lernpaket</button>`;
   let h='';if(s==='folien')h=lpFolienHtml(P);else if(LP_BLATTARTEN.includes(s))h=lpBlattVariante(P,s);else if(s==='begriffe')h=lpBegriffeHtml(P);else if(LP_NEU[s])h=LP_NEU[s](P,s);else h=lpTestHtml(P,s);
   $('#inhalt').innerHTML=`<div class="reihe" style="margin-top:12px">${zur}</div><h2>${chip(P.fach)} ${esc(LP_SCHRITTE.find(x=>x[0]===s)[1])}</h2>${h}`;
   $('#lpZurueck').onclick=()=>{lpAnsicht=null;clearInterval(ueTimer);lernFach=P.fach;vLernen()};lpBinden(P)}
@@ -1280,7 +1292,7 @@ ${falsch.map(x=>`Aufgabe ${x.i+1} (${x.pk}/${x.a.p} P.): ${x.a.frage}
 Meine Antwort: ${(U.a[x.i]||'– keine –').slice(0,600)}
 Musterlösung: ${x.a.opt.length?(x.a.opt.find(o=>o.r)||{}).t:x.a.loesung}`).join('\n\n')}`}
 // ---------- Ereignisse ----------
-function lpBinden(P){const neu=()=>vLernpaket();lpPraesBinden(P);
+function lpBinden(P){const neu=()=>vLernpaket();if(lpAnsicht.s==='training'){ltBinden(P);return}lpPraesBinden(P);
   document.querySelectorAll('[data-lpf]').forEach(b=>b.onclick=()=>{const n=(LPV.f||0)+(+b.dataset.lpf);if(n>=P.folien.length){lpSchrittSetzen(P.id,'folien');lpAnsicht=null;lernFach=P.fach;vLernen();return}LPV.f=Math.max(0,n);neu()});
   document.querySelectorAll('[data-lpt]').forEach(b=>b.onclick=()=>{LPV.t=+b.dataset.lpt;LPV.phase='schreiben';LPV.text='';neu()});
   if($('#lpTAus'))$('#lpTAus').onclick=()=>{LPV.t=null;neu()};
@@ -1330,6 +1342,7 @@ function lpPraesSicher(html){const csp=`<meta http-equiv="Content-Security-Polic
 function lpPraesSammeln(L){const ord=p=>pfadNorm(p).toLowerCase().replace(/[^/]+$/,'');
   const H=L.filter(x=>x.text!=null&&/^lernpakete\/.+\/praesentation\.html$/i.test(pfadNorm(x.pfad).toLowerCase()));
   Object.keys(LP_HTML).forEach(k=>delete LP_HTML[k]);
+  ltSammeln(L,ord);
   (S.lernpakete||[]).forEach(P=>{const h=H.find(x=>ord(x.pfad)===ord(P.pfad||''));P.hatPraes=!!h;if(h)LP_HTML[P.id]=h.text;
     P.check=(P.check||[]).filter(c=>!/Präsentation \(HTML\)/.test(c.t)).concat({ok:!!h,t:'Interaktive Präsentation (HTML)'})})}
 function lpPraesHtml(P){if(LP_HTML[P.id]){lpSchrittSetzen(P.id,'folien');
@@ -1368,6 +1381,61 @@ button{background:#1c242c;color:#dfe7ef;border:1px solid #00f2ff;border-radius:1
 <div class="nav"><button onclick="g(-1)">‹</button><span id="n"></span><button onclick="g(1)">›</button></div>
 <script>var i=0,F=document.querySelectorAll('.f');function g(d){F[i].classList.remove('on');i=Math.max(0,Math.min(F.length-1,i+d));F[i].classList.add('on');document.getElementById('n').textContent=(i+1)+'/'+F.length}
 function q(b,ok){document.getElementById('r').textContent=ok?'✔ richtig':'✘ leider nicht'}document.onkeydown=function(e){if(e.key==='ArrowRight')g(1);if(e.key==='ArrowLeft')g(-1)};g(0)<\/script></body></html>`}]}
+
+// ===================== TRAINING: FERTIGE LERNSEITE ZUM LERNPAKET =====================
+// Training.html liegt neben Lernpaket.md und läuft wie die Präsentation im abgeschotteten Rahmen (kein App-Speicher, kein Netz).
+// Die Seite darf localStorage benutzen: Sie bekommt einen Ersatz, der ihren Stand an die App meldet.
+// · auf diesem Gerät: der ganze Stand (iq-training-<Paket>)
+// · Abgleich Handy ↔ Laptop: S.lpTraining, je Vokabel/Übung ein Eintrag. Eigene Texte (Feld txt) bleiben auf dem Gerät (R-33).
+const LT_HTML={},ltKey=id=>'iq-training-'+id,ltObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const ltLesen=t=>{try{return JSON.parse(t)}catch(e){return null}};
+const ltOffen=id=>{const f=document.getElementById('ltRahmen');return !!f&&f.dataset.id===id};
+let ltT=null,ltWarte=null;
+function ltSammeln(L,ord){Object.keys(LT_HTML).forEach(k=>delete LT_HTML[k]);
+  const H=L.filter(x=>x.text!=null&&/^lernpakete\/.+\/training\.html$/i.test(pfadNorm(x.pfad)));
+  (S.lernpakete||[]).forEach(P=>{const h=H.find(x=>ord(x.pfad)===ord(P.pfad||''));P.hatTraining=!!h;if(h)LT_HTML[P.id]=h.text})}
+// Speicher der Seite {Schlüssel: Text} → flache Einträge für den Abgleich
+function ltFlach(id,sp0){const E={};Object.entries(sp0||{}).forEach(([k,t])=>{const o=ltLesen(t),setz=(teile,v)=>{E[id+'/'+JSON.stringify([k,...teile])]=v};
+    if(!ltObj(o)){setz([],t);return}
+    Object.entries(o).forEach(([a,v])=>{if(!ltObj(v)){setz([a],v);return}
+      Object.entries(v).forEach(([b,w])=>{if(ltObj(w)&&'txt' in w){w=Object.assign({},w);delete w.txt}setz([a,b],w)})})});return E}
+// Stand zum Öffnen: Einstellungen von diesem Gerät, Lernstand aus dem Abgleich, eigene Texte von diesem Gerät
+function ltStand(id){const lok=ltLesen(localStorage.getItem(ltKey(id)))||{},M=S.lpTraining||{},E=Object.keys(M).filter(k=>k.startsWith(id+'/'));if(!E.length)return lok;
+  const neu={},alt={};Object.entries(lok).forEach(([k,t])=>{const o=ltLesen(t);if(!ltObj(o)){neu[k]=t;return}alt[k]=o;neu[k]={};Object.entries(o).forEach(([a,v])=>{neu[k][a]=ltObj(v)?{}:v})});
+  E.forEach(x=>{const [k,a,b]=JSON.parse(x.slice(id.length+1)),v=M[x];if(a===undefined){if(!(k in neu))neu[k]=v;return}
+    if(!ltObj(neu[k]))neu[k]={};const z=neu[k];if(b===undefined){if(!(a in z))z[a]=v;return}
+    if(!ltObj(z[a]))z[a]={};const w=((alt[k]||{})[a]||{})[b];z[a][b]=ltObj(v)&&ltObj(w)&&'txt' in w?Object.assign({},v,{txt:w.txt}):v});
+  return Object.fromEntries(Object.entries(neu).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]))}
+// Nur übernehmen, was sich in der Seite geändert hat – Neues vom anderen Gerät bleibt stehen
+function ltSpeichern(){clearTimeout(ltT);const w=ltWarte;ltWarte=null;if(!w)return;const a=ltFlach(w.id,w.vorher),n=ltFlach(w.id,w.jetzt),M=S.lpTraining=S.lpTraining||{};let anz=0;
+  Object.keys(n).forEach(k=>{if(k in M&&JSON.parse(k.slice(w.id.length+1)).length===2)return;// Einstellungen (Tempo, Reiter …) bleiben je Gerät
+    const t=JSON.stringify(n[k]);if(JSON.stringify(a[k])!==t&&JSON.stringify(M[k])!==t){M[k]=n[k];anz++}});
+  Object.keys(a).forEach(k=>{if(!(k in n)&&k in M){delete M[k];anz++}});if(anz)sp()}
+addEventListener('pagehide',ltSpeichern);
+function ltSicher(html,stand){const start=JSON.stringify(stand).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,'');
+  const ersatz=`<script>(function(){var m=${start},g=function(){parent.postMessage({iqTraining:m},'*')};var s={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){k=String(k);v=String(v);if(m[k]!==v){m[k]=v;g()}},removeItem:function(k){delete m[k];g()},clear:function(){m={};g()},key:function(i){return Object.keys(m)[i]||null}};Object.defineProperty(s,'length',{get:function(){return Object.keys(m).length}});Object.defineProperty(window,'localStorage',{value:s,configurable:true})})()<\/script>`;
+  return lpPraesSicher(html).replace(lpZoomKopf(),()=>lpZoomKopf()+ersatz)}
+const ltHtml=P=>LT_HTML[P.id]?`<div class="reihe" style="margin-bottom:6px"><button class="klein haupt" id="lpVoll">⛶ Vollbild</button><span class="reihe" style="gap:4px"><button class="klein" id="lpZm" aria-label="Training kleiner">A−</button><span id="lpZw" class="mut" style="min-width:52px;text-align:center">${praesZoom()} %</span><button class="klein" id="lpZp" aria-label="Training größer">A+</button></span><span class="mut" style="font-size:13px">Dein Lernstand wird gespeichert und zwischen Handy und Laptop abgeglichen. Eigene Texte (Writing) bleiben auf diesem Gerät.</span></div>
+    <iframe id="ltRahmen" data-id="${esc(P.id)}" title="Training" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" style="display:block;width:calc(100vw - 28px);max-width:1900px;position:relative;left:50%;transform:translateX(-50%);height:86vh;border:1px solid var(--line);border-radius:12px;background:#121920"></iframe>`
+  :'<div class="warn">Das Training ist gerade nicht geladen. Warte kurz oder lade die Seite neu.</div>';
+function ltBinden(P){const f=$('#ltRahmen');if(!f)return;ltSpeichern();const stand=ltStand(P.id);
+  const M=S.lpTraining=S.lpTraining||{};if(!Object.keys(M).some(k=>k.startsWith(P.id+'/'))){const E=ltFlach(P.id,stand);if(Object.keys(E).length){Object.assign(M,E);sp()}}// Abgleich leer: Stand dieses Geräts gilt
+  f._id=P.id;f._stand=stand;f.srcdoc=ltSicher(LT_HTML[P.id],stand);
+  $('#lpVoll').onclick=()=>{try{f.requestFullscreen()}catch(e){}};lpZoomBinden(f)}
+addEventListener('message',e=>{const f=document.getElementById('ltRahmen'),d=e.data&&e.data.iqTraining;if(!f||e.source!==f.contentWindow||!ltObj(d))return;
+  const j=Object.fromEntries(Object.entries(d).filter(([k,v])=>typeof v==='string'));if(JSON.stringify(j).length>2000000)return;
+  try{localStorage.setItem(ltKey(f._id),JSON.stringify(j))}catch(x){}
+  if(ltWarte&&ltWarte.id!==f._id)ltSpeichern();ltWarte={id:f._id,vorher:ltWarte?ltWarte.vorher:f._stand,jetzt:j};f._stand=j;clearTimeout(ltT);ltT=setTimeout(ltSpeichern,600)});
+function ltKarte(P){const da=!!P.hatTraining,neu=S.ordnerModus==='beispiel'||!/^lernpakete\//i.test(P.pfad||'')?'':`<button class="klein" data-ltneu="${esc(P.id)}">${da?'ersetzen':'📎 Datei wählen'}</button>`;
+  return da||neu?`<div class="pqz" style="margin-top:8px"><span style="flex:1">🏋 <b>Training</b> <span class="mut" style="font-size:13px">· ${da?'interaktive Lernseite':'fertige Lernseite (HTML-Datei) hinzufügen'}</span></span>${da?`<button class="klein haupt" data-lpgo="${esc(P.id)}|training">öffnen</button>`:''}${neu}</div>`:''}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-ltneu]');if(!b)return;const P=lpGet(b.dataset.ltneu);if(!P)return;
+  const i=document.createElement('input');i.type='file';i.accept='.html,.htm,text/html';i.onchange=()=>{if(i.files[0])ltHochladen(P,i.files[0])};i.click()});
+async function ltHochladen(P,datei){const meld=t=>{const m=$('#lpMeld');if(m)m.textContent=t};
+  try{const text=await datei.text();if(!/<html[\s>]/i.test(text)){meld('Das ist keine HTML-Lernseite. Wähl die .html-Datei.');return}
+    meld('🏋 Training wird gespeichert …');
+    const r=await fetch('/api/training',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paket:P.pfad,text})}),a=await r.json();if(!a.ok)throw new Error(a.fehler||'Fehler');
+    LT_HTML[P.id]=text;P.hatTraining=true;sp();if(tab==='lernen'&&!lpAnsicht)vLernen();meld('🏋 Training gespeichert ✔ Auf deinen anderen Geräten erscheint es von selbst.')}
+  catch(x){meld('Speichern hat nicht geklappt ('+(x&&x.message||x)+'). Bist du online und angemeldet?')}}
 
 // ===================== v11: LERNPAKET LÖSCHEN UND ERSETZEN (PH-12) =====================
 // Wunsch Nutzer 28.11.2026: Ein Lernpaket, das nicht passt, soll weg und durch ein neues ersetzt werden.
@@ -1614,7 +1682,8 @@ function lpNachPool(P){const it=lpNachAlle(P),St=(S.lpNach||{})[P.id]||{},sc=x=>
 
 // ---------- Ansichten der neuen Bausteine ----------
 const LP_DA={vorab:P=>P.test1?P.test1.aufg.length:P.begriffe.length,nachlernen:P=>lpNachAlle(P).length,nachlernen2:P=>lpNachAlle(P).length,warum:P=>lpWarumListe(P).length,fehlernotiz:P=>!!P.test1,ampel:P=>P.blatt.length};
-const LP_NEU={vorab:lpVorabHtml,nachlernen:lpNachHtml,nachlernen2:lpNachHtml,warum:lpWarumHtml,fehlernotiz:lpFehlerNotizHtml,ampel:lpAmpelHtml};
+LP_SCHRITTE.push(['training','🏋 Training']);
+const LP_NEU={training:ltHtml,vorab:lpVorabHtml,nachlernen:lpNachHtml,nachlernen2:lpNachHtml,warum:lpWarumHtml,fehlernotiz:lpFehlerNotizHtml,ampel:lpAmpelHtml};
 const lpKnopfWeiter=(P,s)=>{const sys=lsVon(P),k=sys.s.indexOf(s),n=sys.s[k+1];if(!n)return '';const ab=lpWartetBis(P,n);
   return ab&&ab>heute()?`<p class="mut">Nächster Schritt „${esc((LP_SCHRITTE.find(x=>x[0]===n)||['',''])[1])}“ ist ab ${esc(fmtD(ab))} dran – Pause gehört zum System.</p>`:`<div class="reihe"><button class="haupt" data-lpweiter="${esc(n)}">weiter: ${esc((LP_SCHRITTE.find(x=>x[0]===n)||['',''])[1])}</button></div>`};
 // 🎲 Vorab-Fragen
@@ -2274,7 +2343,7 @@ SY=SY||{};SY.geraet=SY.geraet||((/Mobi|Android|iPhone/i.test(navigator.userAgent
 SY.ts=SY.ts||{};SY.schatten=SY.schatten||{};SY.rev=SY.rev||0;
 document.documentElement.dataset.thema=(S.einst.thema==='hell')?'hell':'dunkel';
 const syp=()=>{try{localStorage.setItem(SYKEY,JSON.stringify(SY))}catch(e){}};
-const SY_LISTEN=['aufgaben','termine','noten','wuensche'],SY_MAPS=['karten','lp','lehrer','diag','meldungen','fokus','vorschlag','praes'],SY_EINZELN=['einst','stundenplan','methode','sicherung'];
+const SY_LISTEN=['aufgaben','termine','noten','wuensche'],SY_MAPS=['karten','lp','lehrer','diag','meldungen','fokus','vorschlag','praes','lpTraining'],SY_EINZELN=['einst','stundenplan','methode','sicherung'];
 const SY_M_MAPS=['a','frei','melde','oly','mmf'];
 // Stand → flache Einträge  "Bereich/Schlüssel" → JSON-Text
 function flach(St,M){const E={};

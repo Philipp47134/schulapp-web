@@ -233,6 +233,17 @@ async function training(d){
   const ok=z?await aendern(z,text):(await anlegen(pfad,text)).length>0;
   return ok?[{ok:true,datei:pfad},200]:[{ok:false,fehler:'gleichzeitig geändert'},409];
 }
+// Handy-Widget „Mein Tagesplan“: Die App legt den Plan ab, das Widget legt seine Haken ab (wird vom Widget gebraucht – nicht entfernen).
+const TP='_app/tagesplan.json',WH='_app/widget_haken.json';
+async function widgetPlan(d){
+  if(d){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d.datum))||!Array.isArray(d.bloecke))return [{ok:false},400];
+    const text=JSON.stringify(d),z=await eine(TP);
+    return [{ok:z?await aendern(z,text):(await anlegen(TP,text)).length>0},200];
+  }
+  const z=await eine(WH);let haken={};try{haken=z?JSON.parse(z.inhalt):{}}catch(e){}
+  return [{ok:true,haken},200];
+}
 async function api(weg,opt){
   const d=opt&&opt.body?JSON.parse(opt.body):null;
   if(!lesen())return [{ok:false,fehler:'nicht angemeldet'},401];
@@ -243,6 +254,7 @@ async function api(weg,opt){
   if(weg==='/api/hue')return [await hue(d),200];
   if(weg==='/api/eingang')return eingang(d);
   if(weg==='/api/feedback')return feedback(d);
+  if(weg==='/api/tagesplan')return widgetPlan(d);
   if(weg==='/api/training')return training(d);
   return [{ok:false,fehler:'unbekannt'},404];
 }
@@ -846,10 +858,36 @@ function todoHtml(d){const P=tagesplan(d);PB[d]=PB[d]||{};const alleT=P.bloecke.
   <div class="karte" id="todo">${offen.map(b=>`<label class="pqz" style="align-items:center;gap:10px"><input type="checkbox" data-pdone="${esc(blockKey(b))}" data-pd="${d}" style="min-height:auto;width:22px;height:22px;flex:none"><span style="min-width:46px"><b>${zuZeit(b.von)}</b></span><span style="flex:1">${(TYPSTIL[b.typ]||[])[1]||''} ${b.fach?chip(b.fach)+' ':''}${esc(b.text)} <span class="mut">· ${b.bis-b.von} min</span></span></label>`).join('')||'<p class="mut">Alles für heute erledigt 🎉</p>'}
   ${done.map(([k,v])=>`<label class="pqz" style="align-items:center;gap:10px;opacity:.55"><input type="checkbox" checked data-pundo="${esc(k)}" data-pd="${d}" style="min-height:auto;width:22px;height:22px;flex:none"><s style="flex:1">${v.fach?esc(v.fach)+' · ':''}${esc(v.text)}</s><span class="mut">${esc(v.zeit)}</span></label>`).join('')}
   ${P.rest.length?`<details><summary class="mut">Heute nicht mehr eingeplant (${P.rest.length})</summary><p class="mut">${P.rest.map(x=>esc(x.text)+(x.grund==='deckel'?' (Lernzeit voll)':' (keine Zeit)')).join(' · ')}</p></details>`:''}</div>`}
-function planErledigt(d,k){const b=(PB[d]||{})[k];if(!b)return;S.planDone[d]=S.planDone[d]||{};S.planDone[d][k]={text:b.text,fach:b.fach||'',typ:b.typ,ref:b.ref||'',zeit:uhrJetzt(),min:b.bis-b.von};
+// ---------- Handy-Widget „Mein Tagesplan“: Plan nach Supabase schreiben, Haken aus dem Widget übernehmen ----------
+// Kurzer Titel fürs Widget; das Fach steht extra (z. B. „Englisch“ + „Lernpaket“)
+function widgetTitel(b){const k=String(b.key||''),kurz=String(b.text||'').split(' – ')[0].replace(/\s*\([^)]*\)\s*$/,'').slice(0,60);
+  if(!b.fach)return k.startsWith('wdh:')?'Karten wiederholen':kurz;
+  if(b.typ==='klaeren')return 'klären';if(b.typ==='ueben')return 'üben';if(b.typ==='training')return 'Training';
+  if(b.typ==='hü'){const a=S.aufgaben.find(x=>x.id===b.ref);return a&&a.art!=='todo'?artName(a.art):kurz}
+  if(b.typ==='lernen')return k.startsWith('lpb:')?'Lernpaket bestellen':k.startsWith('lw:')?'Wiederholung':k.startsWith('ut:')?'Unterricht festigen':b.lpid?'Lernpaket':'lernen';
+  return kurz}
+function widgetFach(k){if(!k)return {};const f=fachInfo(k),n=String(f.name||k).split(' und ')[0];return {name:n.length>14?f.kurz:n,farbe:f.farbe}}
+let widgetLaeuft=false;
+async function widgetSync(){if(widgetLaeuft)return;widgetLaeuft=true;
+  try{const d=heute(),r=await fetch('/api/tagesplan',{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.ok)return;
+    let P=tagesplan(d),neu=false;PB[d]=PB[d]||{};P.bloecke.filter(b=>TODO_TYPEN.includes(b.typ)).forEach(b=>PB[d][blockKey(b)]=b);
+    S.widgetGesehen=S.widgetGesehen||{};Object.keys(S.widgetGesehen).forEach(m=>{if(!m.startsWith(d+'|'))delete S.widgetGesehen[m]});
+    for(const [k,h] of Object.entries(j.haken&&j.haken.datum===d&&j.haken.haken||{})){const m=d+'|'+k;if(!(h.t>(S.widgetGesehen[m]||0)))continue;
+      if(h.an&&!istErl(d,k)){if(!PB[d][k])continue;planErledigt(d,k);neu=true}else if(!h.an&&istErl(d,k)){planZurueck(d,k);neu=true}
+      S.widgetGesehen[m]=h.t}
+    if(neu){sp();malen();P=tagesplan(d)}
+    const bloecke=P.bloecke.concat((P.luecken||[]).map(l=>({typ:'frei',text:'Freizeit',von:l.von,bis:l.bis})),{typ:'schlaf',text:'Schlafen gehen',von:P.schlaf,bis:P.schlaf})
+      .filter(b=>b.bis>=b.von).sort((a,b)=>a.von-b.von||a.bis-b.bis)
+      .map(b=>{const tick=TODO_TYPEN.includes(b.typ),k=tick?blockKey(b):'';return Object.assign({k,von:zuZeit(b.von),bis:zuZeit(b.bis),text:widgetTitel(b),fach:b.fach||'',typ:b.typ,tick,done:tick&&istErl(d,k)},widgetFach(b.fach))});
+    const text=JSON.stringify({datum:d,bloecke});
+    if(text!==S.widgetPlanText){const w=await fetch('/api/tagesplan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({datum:d,stand:Date.now(),bloecke})});
+      if(w.ok&&(await w.json()).ok){S.widgetPlanText=text;sp()}}
+  }catch(e){}finally{widgetLaeuft=false}}
+setTimeout(widgetSync,6000);setInterval(widgetSync,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)widgetSync()});
+function planErledigt(d,k){setTimeout(widgetSync,800);const b=(PB[d]||{})[k];if(!b)return;S.planDone[d]=S.planDone[d]||{};S.planDone[d][k]={text:b.text,fach:b.fach||'',typ:b.typ,ref:b.ref||'',zeit:uhrJetzt(),min:b.bis-b.von};
   if(b.typ==='hü'&&!Object.entries(PB[d]||{}).some(([kk,y])=>y.typ==='hü'&&y.ref===b.ref&&kk!==k&&!istErl(d,kk))){const a=S.aufgaben.find(x=>x.id===b.ref);if(a){a.status='erledigt';a.erledigtAm=heute()}}
   if(b.typ==='gewohnheit'){S.gwLog[d]=S.gwLog[d]||{};S.gwLog[d][b.ref]=true}sp()}
-function planZurueck(d,k){const v=(S.planDone[d]||{})[k];if(!v)return;delete S.planDone[d][k];
+function planZurueck(d,k){setTimeout(widgetSync,800);const v=(S.planDone[d]||{})[k];if(!v)return;delete S.planDone[d][k];
   if(v.typ==='hü'){const a=S.aufgaben.find(x=>x.id===v.ref);if(a){a.status='offen';delete a.erledigtAm}}
   if(v.typ==='gewohnheit'&&S.gwLog[d])delete S.gwLog[d][v.ref];sp()}
 // ---------- Woche Mo–So ----------

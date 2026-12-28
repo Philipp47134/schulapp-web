@@ -2759,10 +2759,13 @@ setInterval(()=>{const vorher=fkLesen();if(!vorher||!vorher.laeuft)return;const 
 
 // ===================== Android-Huelle: Plan + Erinnerungen an die App uebergeben =====================
 // Nur aktiv, wenn die Seite in der Android-App laeuft (dort gibt es window.IQ). Sonst passiert nichts.
+// Zeile im Widget der Android-App: Zeichen + Fach + kurzer Titel, z. B. „◆ Englisch Lernpaket“ (die App zeigt nur Text)
+function iqAndroidText(b,d){const z=b.typ==='pause'?'☕':(TYPSTIL[b.typ]||['','•'])[1];
+  return [TODO_TYPEN.includes(b.typ)&&istErl(d,blockKey(b))?'✅':'',z,widgetFach(b.fach).name||'',widgetTitel(b)].filter(Boolean).join(' ')}
 function iqAndroidDaten(){const h=heute(),tage={};
   for(let n=0;n<3;n++){const d=n?plus(h,n):h;let P=null;try{P=tagesplan(d)}catch(e){}
     if(!P)continue;
-    const bl=(P.bloecke||[]).filter(b=>b.bis>b.von).map(b=>[Math.round(b.von),Math.round(b.bis),b.typ,String(b.text||'')]);
+    const bl=(P.bloecke||[]).filter(b=>b.bis>b.von).map(b=>[Math.round(b.von),Math.round(b.bis),b.typ,iqAndroidText(b,d)]);
     const rem=[];
     (P.bloecke||[]).filter(b=>b.bis>b.von&&!ERINN_TYPEN_AUS.includes(b.typ)&&b.typ!=='schule'&&!(TODO_TYPEN.includes(b.typ)&&istErl(d,blockKey(b))))
       .forEach(b=>rem.push([Math.round(b.von),zuZeit(b.von)+' '+b.text,'Jetzt dran, bis '+zuZeit(b.bis)]));

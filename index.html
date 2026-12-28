@@ -246,6 +246,13 @@ async function widgetPlan(d){
 }
 // Gelernte Minuten nach Supabase (wird von lernzeitMelden gebraucht – nicht entfernen)
 const LZ='_app/lernzeit.json'; async function lernzeit(d){ const id=String(d.id||'').slice(0,200),datum=String(d.datum||''); if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(datum))return [{ok:false,fehler:'ungültig'},400]; const min=Math.round(+d.min); if(d.an&&!(min>0&&min<=600))return [{ok:false,fehler:'ungültige Minuten'},400]; for(let v=0;v<5;v++){ try{ const z=await eine(LZ); let o={};try{o=z?JSON.parse(z.inhalt):{}}catch(e){o={}} o.eintraege=o.eintraege||{}; if(d.an)o.eintraege[id]={datum,fach:String(d.fach||'').slice(0,20),min};else delete o.eintraege[id]; const tage={};let ges=0; Object.values(o.eintraege).forEach(e=>{const t=tage[e.datum]=tage[e.datum]||{gesamt_min:0,faecher:{}};t.gesamt_min+=e.min;const f=e.fach||'?';t.faecher[f]=(t.faecher[f]||0)+e.min;ges+=e.min}); o.tage=Object.fromEntries(Object.entries(tage).sort(([a],[b])=>a<b?-1:1)); o.gesamt_min=ges; o.stand=new Date().toISOString().slice(0,19); const text=JSON.stringify(o,null,1); const ok=z?await aendern(z,text):(await anlegen(LZ,text)).length>0; if(ok)return [{ok:true,gesamt_min:ges},200]; }catch(e){ if(v===4)throw e } } return [{ok:false,fehler:'Gleichzeitig geändert'},409]; }
+// Umzug auf eine neu installierte App: Sicherung aller Daten, die sonst nur auf dem Gerät liegen (Knopf unter Optionen)
+const UMZUG='_app/umzug.json';
+async function umzug(d){const z=await eine(UMZUG);
+  if(!d)return [{ok:true,da:!!z,sicherung:z?JSON.parse(z.inhalt):null},200];
+  if(!d.daten||typeof d.daten!=='object')return [{ok:false},400];
+  const text=JSON.stringify({zeit:new Date().toISOString(),geraet:String(d.geraet||'').slice(0,40),daten:d.daten});
+  return [{ok:z?await aendern(z,text):(await anlegen(UMZUG,text)).length>0},200]}
 async function api(weg,opt){
   const d=opt&&opt.body?JSON.parse(opt.body):null;
   if(!lesen())return [{ok:false,fehler:'nicht angemeldet'},401];
@@ -258,6 +265,7 @@ async function api(weg,opt){
   if(weg==='/api/feedback')return feedback(d);
   if(weg==='/api/lernzeit'&&d)return lernzeit(d);
   if(weg==='/api/tagesplan')return widgetPlan(d);
+  if(weg==='/api/umzug')return umzug(d);
   if(weg==='/api/training')return training(d);
   return [{ok:false,fehler:'unbekannt'},404];
 }
@@ -2300,7 +2308,7 @@ function vEinst(){const e=S.einst;
   <div class="reihe"><button id="xK">Text kopieren</button><button id="xL">Text einlesen</button><span class="mut" id="xM"></span></div><textarea id="xT" aria-label="Datenstand"></textarea></div>
   <p class="mut">iQ school ${esc(D.version)} · ${esc(D.quelle)}</p>`;
   claudeOptBinden();lernmethodeOptBinden();speicherInfo().then(t=>{if($('#oSpeicher'))$('#oSpeicher').textContent=t});
-  syncInfoHtml().then(h=>{const b=$('#syBox');if(!b)return;b.innerHTML=h;if($('#syJetzt'))$('#syJetzt').onclick=async()=>{await abgleichen('knopf');vEinst()}});
+  syncInfoHtml().then(h=>{const b=$('#syBox');if(!b)return;b.innerHTML=h;if($('#syJetzt'))$('#syJetzt').onclick=async()=>{await abgleichen('knopf');vEinst()};umBinden()});
   $('#oIcs').onclick=()=>dateiSpeichern('iQschool_Termine.ics',icsText(),'text/calendar',m=>$('#oM').textContent=m);
   $('#oSich').onclick=()=>dateiSpeichern('iQschool_Sicherung_'+heute()+'.json',exportText(),'application/json',m=>{$('#oM').textContent=m;if(m==='Gespeichert.'||m==='Download gestartet.'){S.sicherung=heute();sp()}});
   $('#fOk').onclick=()=>{const tage=[...document.querySelectorAll('[data-ftag]')].filter(x=>x.checked).map(x=>+x.dataset.ftag);const t=$('#fT').value.trim();if(!tage.length||!t)return;e.fix=e.fix||[];e.fix.push({tage,von:$('#fV').value,bis:$('#fB').value,text:t.slice(0,60)});sp();vEinst()};
@@ -2473,7 +2481,21 @@ function syncPunkt(){return syDienst?` · <span title="${esc(syStatus.text)}" st
 async function syncInfoHtml(){const da=await dienstDa();if(!da)return `<p class="mut">Abgleich: Du bist nicht angemeldet. Öffne die Seite neu und melde dich an.</p>`;
   let t=`<p>Gerät: <b>${esc(SY.geraet)}</b> · ${esc(syStatus.text)}${SY.zuletzt?' · zuletzt '+esc(SY.zuletzt.slice(0,16).replace('T',' ')):''}</p>`;
   try{const r=await fetch('/api/info',{cache:'no-store'});if(r.ok){const j=await r.json();t+=`<p><b>Handy verbinden</b> (PC hängt im Hotspot des Handys): am Handy in Chrome diesen Link genau abtippen und zum Startbildschirm hinzufügen:</p>${j.adressen.map(a=>`<p style="font-size:1.15em;word-break:break-all"><b>${esc(a)}</b></p>`).join('')||'<p class="mut">Keine Netz-Adresse gefunden – ist der PC mit dem Handy-Hotspot verbunden?</p>'}<p class="mut">PIN ${esc(j.pin)} · Stand am PC: Version ${j.rev}</p>`}}catch(e){}
-  return t+`<button class="klein" id="syJetzt">Jetzt abgleichen</button>`}
+  return t+`<button class="klein" id="syJetzt">Jetzt abgleichen</button>
+  <p style="margin-top:12px"><b>App neu installieren</b><br><span class="mut">Vorher alles von diesem Handy sichern, danach in der neuen App zurückholen. Die Sicherung liegt in deinem Supabase-Speicher.</span></p>
+  <div class="reihe" style="gap:8px"><button class="klein" id="umSichern">1. Alles sichern</button><button class="klein" id="umHolen">2. Sicherung zurückholen</button></div><p id="umMeld" class="mut"></p>`}
+// Alles außer der Anmeldung; Schlüssel der App beginnen mit „iq“.
+const umSchluessel=()=>Object.keys(localStorage).filter(k=>/^iq/.test(k)&&k!=='iq-supabase-sitzung');
+async function umSichern(){sp();await abgleichen('umzug');const daten=Object.fromEntries(umSchluessel().map(k=>[k,localStorage.getItem(k)]));
+  const w=await fetch('/api/umzug',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({geraet:SY.geraet,daten})});if(!w.ok||!(await w.json()).ok)throw new Error('nicht gespeichert');
+  const g=(await (await fetch('/api/umzug',{cache:'no-store'})).json()).sicherung;// nachlesen, ob wirklich alles angekommen ist
+  if(!g||JSON.stringify(g.daten)!==JSON.stringify(daten))throw new Error('unvollständig');return Object.keys(daten).length}
+async function umHolen(g){clearTimeout(spiegelT);clearTimeout(syT);Object.entries(g.daten).forEach(([k,v])=>{if(/^iq/.test(k)&&k!=='iq-supabase-sitzung'&&typeof v==='string')localStorage.setItem(k,v)});location.reload()}
+function umBinden(){const m=$('#umMeld'),fehler=e=>{m.innerHTML='<b style="color:var(--red)">Hat nicht geklappt ('+esc(e&&e.message||e)+'). Bitte nochmal versuchen und nichts löschen.</b>'};let bereit=null;if(!m)return;
+  $('#umSichern').onclick=async()=>{m.textContent='Sichere …';try{await umSichern();m.innerHTML='<b style="color:var(--ok)">✔ Alles gesichert und geprüft.</b>'}catch(e){fehler(e)}};
+  $('#umHolen').onclick=async()=>{try{if(bereit){await umHolen(bereit);return}m.textContent='Suche …';const g=(await (await fetch('/api/umzug',{cache:'no-store'})).json()).sicherung;
+    if(!g){m.textContent='Keine Sicherung gefunden.';return}bereit=g;$('#umHolen').textContent='Ja, zurückholen';
+    m.textContent='Sicherung vom '+new Date(g.zeit).toLocaleString('de-AT',{dateStyle:'short',timeStyle:'short'})+' gefunden. Die Daten auf diesem Gerät werden ersetzt.'}catch(e){fehler(e)}}}
 
 // ---------- TRAINING (Fach-Trainer, eingebettet; gemeinsamer Speicher) ----------
 // Register: je Fach ein Trainer. Mathe ist eingebaut; weitere Fächer folgen (P28). Der Trainer läuft im selben Ursprung

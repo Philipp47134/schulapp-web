@@ -16,7 +16,6 @@ import android.text.style.StyleSpan;
 import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
-import app.iqschool.plan.R;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;

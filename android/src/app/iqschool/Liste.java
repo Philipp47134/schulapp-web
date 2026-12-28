@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
-import app.iqschool.plan.R;
 import java.util.ArrayList;
 import java.util.List;
 

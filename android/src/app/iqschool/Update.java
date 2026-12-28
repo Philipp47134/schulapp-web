@@ -24,7 +24,7 @@ import org.json.JSONObject;
 
 /**
  * Haelt die App-Huelle selbst aktuell. Neben der Webseite liegt app/version.json:
- * {"code": 3, "datei": "iqschool-3.apk", "sha256": "..."}.
+ * {"code": 4, "datei": "iqschool-4.apk", "sha256": "..."}.
  * Geladen wird im Hintergrund, eingespielt beim Verlassen der App. Android nimmt nur Dateien mit derselben Signatur an.
  */
 final class Update {

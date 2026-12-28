@@ -11,7 +11,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import app.iqschool.plan.R;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;

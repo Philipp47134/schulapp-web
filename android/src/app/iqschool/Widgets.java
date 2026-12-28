@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.widget.RemoteViews;
-import app.iqschool.plan.R;
 import java.time.LocalDate;
 import java.time.format.TextStyle;
 import java.util.Locale;

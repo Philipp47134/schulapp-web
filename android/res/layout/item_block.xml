@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="5dp">
+    <LinearLayout android:id="@+id/zeile" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/zeile_normal" android:gravity="center_vertical" android:minHeight="54dp" android:orientation="horizontal">
+        <ImageView android:id="@+id/streifen" android:layout_width="4dp" android:layout_height="38dp" android:layout_marginLeft="6dp" android:scaleType="fitXY" android:src="@drawable/streifen" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="7dp" android:paddingBottom="7dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/zeichen" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="6dp" android:maxLines="1" android:textColor="#ffdfe7ef" android:textSize="15sp" />
+                <TextView android:id="@+id/fach" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="6dp" android:background="@drawable/chip_bg" android:maxLines="1" android:paddingLeft="7dp" android:paddingRight="7dp" android:paddingTop="1dp" android:paddingBottom="1dp" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:hyphenationFrequency="normal" android:maxLines="3" android:textColor="#ffdfe7ef" android:textSize="16sp" />
+            </LinearLayout>
+            <TextView android:id="@+id/zeit" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:textColor="#ff8fa1b2" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/haken" android:layout_width="40dp" android:layout_height="50dp" android:paddingLeft="6dp" android:paddingRight="10dp" android:paddingTop="13dp" android:paddingBottom="13dp" android:scaleType="fitCenter" />
+    </LinearLayout>
+</FrameLayout>

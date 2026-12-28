@@ -295,10 +295,14 @@ if(!lesen())anmeldung();
 
 <script>
 // Beim Start prüfen, ob online eine neuere Version liegt (Browser und Android-App behalten die Seite sonst bis zu 10 Minuten im Zwischenspeicher).
-(async()=>{try{if(!location.protocol.startsWith('http'))return;
+const iqNeueVersion=async()=>{try{if(!location.protocol.startsWith('http'))return;
   const r=await fetch(location.pathname,{method:'HEAD',cache:'no-store'}),neu=Date.parse(r.headers.get('last-modified')||'');
   if(!r.ok||!neu||neu<=Date.parse(document.lastModified)+1000||sessionStorage.getItem('iq-neu')===String(neu))return;
-  sessionStorage.setItem('iq-neu',String(neu));location.reload()}catch(e){}})();
+  sessionStorage.setItem('iq-neu',String(neu));location.reload()}catch(e){}};
+iqNeueVersion();
+// Auch nach längerer Pause im Hintergrund (über 30 min), außer es ist gerade ein Eingabefeld offen.
+let iqWegSeit=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){iqWegSeit=Date.now();return}
+  const a=document.activeElement;if(iqWegSeit&&Date.now()-iqWegSeit>1800000&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))iqNeueVersion()});
 </script>
 <script>
 {
@@ -879,18 +883,22 @@ function widgetTitel(b){const k=String(b.key||''),kurz=String(b.text||'').split(
   if(b.typ==='lernen')return k.startsWith('lpb:')?'Lernpaket bestellen':k.startsWith('lw:')?'Wiederholung':k.startsWith('ut:')?'Unterricht festigen':b.lpid?'Lernpaket':'lernen';
   return kurz}
 function widgetFach(k){if(!k)return {};const f=fachInfo(k),n=String(f.name||k).split(' und ')[0];return {name:n.length>14?f.kurz:n,farbe:f.farbe}}
+function widgetBloecke(P,d){return P.bloecke.concat((P.luecken||[]).map(l=>({typ:'frei',text:'Freizeit',von:l.von,bis:l.bis})),{typ:'schlaf',text:'Schlafen gehen',von:P.schlaf,bis:P.schlaf})
+  .filter(b=>b.bis>=b.von).sort((a,b)=>a.von-b.von||a.bis-b.bis)
+  .map(b=>{const tick=TODO_TYPEN.includes(b.typ),k=tick?blockKey(b):'';return Object.assign({k,von:zuZeit(b.von),bis:zuZeit(b.bis),text:widgetTitel(b),fach:b.fach||'',typ:b.typ,tick,done:tick&&istErl(d,k)},widgetFach(b.fach))})}
+// Haken aus einem Handy-Widget übernehmen; jeder zählt nur einmal (Zeitpunkt t). Gibt true zurück, wenn sich etwas geändert hat.
+function widgetHaken(d,haken){let neu=false;const grenze=plus(heute(),-3);
+  S.widgetGesehen=S.widgetGesehen||{};Object.keys(S.widgetGesehen).forEach(m=>{if(m.split('|')[0]<grenze)delete S.widgetGesehen[m]});
+  const liste=Object.entries(haken||{}).filter(([k,h])=>h&&h.t>(S.widgetGesehen[d+'|'+k]||0));if(!liste.length)return false;
+  PB[d]=PB[d]||{};tagesplan(d).bloecke.filter(b=>TODO_TYPEN.includes(b.typ)).forEach(b=>PB[d][blockKey(b)]=b);
+  for(const [k,h] of liste){if(h.an&&!istErl(d,k)){if(!PB[d][k])continue;planErledigt(d,k);neu=true}else if(!h.an&&istErl(d,k)){planZurueck(d,k);neu=true}
+    S.widgetGesehen[d+'|'+k]=h.t}
+  sp();return neu}
 let widgetLaeuft=false;
 async function widgetSync(){if(widgetLaeuft)return;widgetLaeuft=true;
   try{const d=heute(),r=await fetch('/api/tagesplan',{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.ok)return;
-    let P=tagesplan(d),neu=false;PB[d]=PB[d]||{};P.bloecke.filter(b=>TODO_TYPEN.includes(b.typ)).forEach(b=>PB[d][blockKey(b)]=b);
-    S.widgetGesehen=S.widgetGesehen||{};Object.keys(S.widgetGesehen).forEach(m=>{if(!m.startsWith(d+'|'))delete S.widgetGesehen[m]});
-    for(const [k,h] of Object.entries(j.haken&&j.haken.datum===d&&j.haken.haken||{})){const m=d+'|'+k;if(!(h.t>(S.widgetGesehen[m]||0)))continue;
-      if(h.an&&!istErl(d,k)){if(!PB[d][k])continue;planErledigt(d,k);neu=true}else if(!h.an&&istErl(d,k)){planZurueck(d,k);neu=true}
-      S.widgetGesehen[m]=h.t}
-    if(neu){sp();malen();P=tagesplan(d)}
-    const bloecke=P.bloecke.concat((P.luecken||[]).map(l=>({typ:'frei',text:'Freizeit',von:l.von,bis:l.bis})),{typ:'schlaf',text:'Schlafen gehen',von:P.schlaf,bis:P.schlaf})
-      .filter(b=>b.bis>=b.von).sort((a,b)=>a.von-b.von||a.bis-b.bis)
-      .map(b=>{const tick=TODO_TYPEN.includes(b.typ),k=tick?blockKey(b):'';return Object.assign({k,von:zuZeit(b.von),bis:zuZeit(b.bis),text:widgetTitel(b),fach:b.fach||'',typ:b.typ,tick,done:tick&&istErl(d,k)},widgetFach(b.fach))});
+    if(j.haken&&j.haken.datum===d&&widgetHaken(d,j.haken.haken))malen();
+    const bloecke=widgetBloecke(tagesplan(d),d);
     const text=JSON.stringify({datum:d,bloecke});
     if(text!==S.widgetPlanText){const w=await fetch('/api/tagesplan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({datum:d,stand:Date.now(),bloecke})});
       if(w.ok&&(await w.json()).ok){S.widgetPlanText=text;sp()}}
@@ -2769,23 +2777,34 @@ setInterval(()=>{const vorher=fkLesen();if(!vorher||!vorher.laeuft)return;const 
 // Zeile im Widget der Android-App: Zeichen + Fach + kurzer Titel, z. B. „◆ Englisch Lernpaket“ (die App zeigt nur Text)
 function iqAndroidText(b,d){const z=b.typ==='pause'?'☕':(TYPSTIL[b.typ]||['','•'])[1];
   return [TODO_TYPEN.includes(b.typ)&&istErl(d,blockKey(b))?'✅':'',z,widgetFach(b.fach).name||'',widgetTitel(b)].filter(Boolean).join(' ')}
+// Zeilen für das Widget der neuen App (iQ school 2): z Zeichen, s Streifenfarbe, f/c Fach und Farbe, n Titel, t Art. Aussehen also hier ändern, nicht in der App.
+function iqAndroidBloecke(P,d){return widgetBloecke(P,d).map(b=>{const [s,z]=b.typ==='pause'?['#5d6b85','☕']:b.typ==='frei'?['#33404c','🎈']:b.typ==='schlaf'?['#8fa1b2','🌙']:(TYPSTIL[b.typ]||['#8fa1b2','•']);
+  return {k:b.k,von:zuMin(b.von),bis:zuMin(b.bis),t:b.typ,z,s,f:b.name||'',c:b.farbe||'',n:b.text,tick:b.tick,done:b.done}})}
 function iqAndroidDaten(){const h=heute(),tage={};
   for(let n=0;n<3;n++){const d=n?plus(h,n):h;let P=null;try{P=tagesplan(d)}catch(e){}
     if(!P)continue;
     const bl=(P.bloecke||[]).filter(b=>b.bis>b.von).map(b=>[Math.round(b.von),Math.round(b.bis),b.typ,iqAndroidText(b,d)]);
     const rem=[];
     (P.bloecke||[]).filter(b=>b.bis>b.von&&!ERINN_TYPEN_AUS.includes(b.typ)&&b.typ!=='schule'&&!(TODO_TYPEN.includes(b.typ)&&istErl(d,blockKey(b))))
-      .forEach(b=>rem.push([Math.round(b.von),zuZeit(b.von)+' '+b.text,'Jetzt dran, bis '+zuZeit(b.bis)]));
+      .forEach(b=>rem.push([Math.round(b.von),zuZeit(b.von)+' '+b.text,'Jetzt dran, bis '+zuZeit(b.bis),TODO_TYPEN.includes(b.typ)?blockKey(b):'']));
     const schluss=typeof schulschlussMin==='function'?schulschlussMin(d):(zuMin(S.einst.schuleBis)??805);
     (S.termine||[]).filter(t=>t.datum===d&&['schularbeit','test','mündlich','referat'].includes(t.art))
       .forEach(t=>rem.push([420,'Heute: '+artName(t.art)+' '+(fachInfo(t.fach).kurz||t.fach||''),'Viel Erfolg! Du schaffst das.']));
     (S.aufgaben||[]).filter(a=>a.bis===plus(d,1)&&['offen','in Arbeit'].includes(a.status||'offen'))
       .forEach(a=>rem.push([Math.round(schluss),'Morgen fällig: '+(fachInfo(a.fach).kurz||a.fach||'')+' '+(a.text||'Hausübung'),'Heute noch erledigen.']));
-    tage[d]={b:bl,r:rem}}
+    tage[d]={b:bl,r:rem,w:iqAndroidBloecke(P,d)}}
   const sp=(S.stundenplan&&Array.isArray(S.stundenplan.raster)&&S.stundenplan.raster.length)?{raster:S.stundenplan.raster,tage:S.stundenplan.tage||{}}:null;
   return {v:1,zeit:Date.now(),erinnern:S.einst.erinnern!==false,ton:S.einst.erinnTon!==false,tage,sp}}
-function iqAndroidSenden(){try{if(window.IQ&&window.IQ.setPlan)window.IQ.setPlan(JSON.stringify(iqAndroidDaten()))}catch(e){}}
-if(window.IQ&&window.IQ.setPlan){setTimeout(iqAndroidSenden,3000);setInterval(iqAndroidSenden,300000);
+// Erst Haken aus dem Widget holen, dann den Plan senden: danach gilt wieder der Stand der Seite.
+function iqAndroidHaken(){try{if(!(window.IQ&&window.IQ.haken))return;const H=JSON.parse(window.IQ.haken()||'{}');let neu=false;
+  Object.keys(H).sort().forEach(d=>{try{if(d<=heute()&&widgetHaken(d,H[d]))neu=true}catch(e){}});if(neu)malen()}catch(e){}}
+function iqAndroidSenden(){iqAndroidHaken();try{if(window.IQ&&window.IQ.setPlan)window.IQ.setPlan(JSON.stringify(iqAndroidDaten()))}catch(e){}}
+window.iqAndroidSenden=iqAndroidSenden;window.iqAndroidHolen=iqAndroidSenden;
+// Downloads (.ics, Sicherungen): die App kann blob:-Links nicht selbst speichern, darum gibt die Seite ihr den Inhalt.
+if(window.IQ&&window.IQ.datei){const klick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){
+  if(!this.hasAttribute('download')||!/^blob:/.test(this.href))return klick.call(this);const name=this.download;
+  fetch(this.href).then(r=>r.blob()).then(b=>{const f=new FileReader();f.onload=()=>window.IQ.datei(name,b.type||'',String(f.result).split(',')[1]||'');f.readAsDataURL(b)})}}
+if(window.IQ&&window.IQ.setPlan){setTimeout(iqAndroidSenden,1500);setInterval(iqAndroidSenden,300000);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)iqAndroidSenden()})}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)abgleichen('sichtbar')});setInterval(untisLaden,(+S.einst.syncMin||30)*60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)untisLaden()});
 }

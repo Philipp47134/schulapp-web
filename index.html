@@ -1482,14 +1482,40 @@ function ltSpeichern(){clearTimeout(ltT);const w=ltWarte;ltWarte=null;if(!w)retu
 addEventListener('pagehide',ltSpeichern);
 function ltSicher(html,stand){const start=JSON.stringify(stand).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,'');
   const ersatz=`<script>(function(){var m=${start},g=function(){parent.postMessage({iqTraining:m},'*')};var s={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){k=String(k);v=String(v);if(m[k]!==v){m[k]=v;g()}},removeItem:function(k){delete m[k];g()},clear:function(){m={};g()},key:function(i){return Object.keys(m)[i]||null}};Object.defineProperty(s,'length',{get:function(){return Object.keys(m).length}});Object.defineProperty(window,'localStorage',{value:s,configurable:true})})()<\/script>`;
-  return lpPraesSicher(html).replace(lpZoomKopf(),()=>lpZoomKopf()+ersatz)}
-const ltHtml=P=>LT_HTML[P.id]?`<div class="reihe" style="margin-bottom:6px"><button class="klein haupt" id="lpVoll">⛶ Vollbild</button><span class="reihe" style="gap:4px"><button class="klein" id="lpZm" aria-label="Training kleiner">A−</button><span id="lpZw" class="mut" style="min-width:52px;text-align:center">${praesZoom()} %</span><button class="klein" id="lpZp" aria-label="Training größer">A+</button></span><span class="mut" style="font-size:13px">Dein Lernstand wird gespeichert und zwischen Handy und Laptop abgeglichen. Eigene Texte (Writing) bleiben auf diesem Gerät.</span></div>
-    <iframe id="ltRahmen" data-id="${esc(P.id)}" title="Training" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" style="display:block;width:calc(100vw - 28px);max-width:1900px;position:relative;left:50%;transform:translateX(-50%);height:86vh;border:1px solid var(--line);border-radius:12px;background:#121920"></iframe>`
+  return lpPraesSicher(html).replace(lpZoomKopf(),()=>ersatz+ltAussehen())}
+// Aussehen der App für die Lernseite: Schrift, Farben (dunkel/hell) und Breite. Das Logo steht schon in der Kopfzeile der App.
+function ltAussehen(){const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue('--'+n).trim();
+  const schrift=([...document.querySelectorAll('style')].map(x=>x.textContent).join('\n').match(/@font-face\{font-family:Raleway[^}]*\}/g)||[]).join('\n');
+  const farben=Object.entries({bg:'bg',card:'card',card2:'soft',line:'line',txt:'ink',mut:'mut',lime:'akz',cyan:'cyan',red:'red',ok:'ok'}).map(([a,b])=>`--${a}:${v(b)}`).join(';');
+  const mix=(f,n)=>`color-mix(in srgb,${v(f)} ${n}%,${v('card')})`;
+  return `<style>${schrift}
+html:root{${farben};color-scheme:${document.documentElement.dataset.thema==='hell'?'light':'dark'}}
+html body{font:16px/1.5 Raleway,system-ui,"Segoe UI",Roboto,sans-serif;font-feature-settings:'lnum' 1,'tnum' 1;letter-spacing:.005em}
+html header{padding:4px max(14px,4vw,calc(54vw - 550px)) 10px}html main{max-width:1100px;padding:12px max(4vw,14px)}
+html h1{font-size:20px;letter-spacing:.01em}html h1 span{color:var(--txt)}html h2{font-size:19px}html h3{font-size:17px}
+html .card{border-radius:12px;padding:14px 16px}html button{font-weight:600;min-height:44px}html main button:not(.opt):not(.item){margin-block:3px}html button:hover{border-color:var(--mut)}
+html button.on,html button.main{color:${v('akzink')}}html .pill.l{border-color:var(--ok);color:var(--ok)}
+html .opt.sel{background:${mix('cyan',15)}}html .opt.good{background:${mix('ok',15)}}html .opt.bad{background:${mix('red',15)}}
+html .fb{background:${mix('cyan',8)}}html .fb.warn,html #toast{background:${mix('red',13)}!important}
+html input[type=text],html select,html textarea,html .tr.card{background:var(--card2)!important}html input[type=range]{accent-color:var(--lime)}
+html :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(max-width:700px){html .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}html .tabs button{flex:none;padding:8px 12px}html h1{font-size:18px}html header .row:not(.tabs) button{padding:8px 9px}html header #rate{width:58px!important}html header #ratelbl{display:none}}</style>
+<script>addEventListener('DOMContentLoaded',function(){var h=document.querySelector('header h1'),s=h&&h.firstElementChild;if(s&&/^\\s*iQ school\\s*$/i.test(s.textContent)){var t=s.nextSibling;s.remove();if(t&&t.nodeType===3)t.textContent=t.textContent.replace(/^\\s*·\\s*/,'')}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.tabs button');if(b)b.scrollIntoView({inline:'center',block:'nearest'})})})<\/script>`}
+// Öffnet als ganze Seite mit der Kopfzeile der App – ohne Rahmen und ohne Vollbild-Knopf
+const ltHtml=P=>LT_HTML[P.id]?`<style>html:has(#ltSeite){overflow:hidden}#ltSeite{position:fixed;inset:0;z-index:900;background:var(--bg);display:flex;flex-direction:column}
+    #ltSeite header{width:100%;padding-top:12px;align-items:center;flex-wrap:nowrap}#ltSeite .logo{font-size:24px;font-weight:800;letter-spacing:.01em;white-space:nowrap}#ltSeite .logo i{font-style:normal;color:var(--cyan)}#ltSeite .logo span{font-weight:500;color:var(--mut);margin-left:2px}
+    #ltRahmen{flex:1;width:100%;min-height:0;border:0;background:var(--bg)}</style>
+    <div id="ltSeite"><header><div class="logo">i<i>Q</i><span> school</span></div><button class="klein" id="ltZurueck">← Lernpaket</button></header>
+    <iframe id="ltRahmen" data-id="${esc(P.id)}" title="Training" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe></div>`
   :'<div class="warn">Das Training ist gerade nicht geladen. Warte kurz oder lade die Seite neu.</div>';
+function ltZu(){if(!lpAnsicht||lpAnsicht.s!=='training')return;const P=lpGet(lpAnsicht.id);ltSpeichern();lpAnsicht=null;if(P)lernFach=P.fach;tab='lernen';malen()}
+addEventListener('popstate',ltZu);// Zurück-Taste am Handy schließt das Training
 function ltBinden(P){const f=$('#ltRahmen');if(!f)return;ltSpeichern();const stand=ltStand(P.id);
   const M=S.lpTraining=S.lpTraining||{};if(!Object.keys(M).some(k=>k.startsWith(P.id+'/'))){const E=ltFlach(P.id,stand);if(Object.keys(E).length){Object.assign(M,E);sp()}}// Abgleich leer: Stand dieses Geräts gilt
   f._id=P.id;f._stand=stand;f.srcdoc=ltSicher(LT_HTML[P.id],stand);
-  $('#lpVoll').onclick=()=>{try{f.requestFullscreen()}catch(e){}};lpZoomBinden(f)}
+  if(!(history.state&&history.state.iqTraining))history.pushState({iqTraining:1},'');
+  $('#ltZurueck').onclick=()=>{if(history.state&&history.state.iqTraining)history.back();else ltZu()}}
 addEventListener('message',e=>{const f=document.getElementById('ltRahmen'),d=e.data&&e.data.iqTraining;if(!f||e.source!==f.contentWindow||!ltObj(d))return;
   const j=Object.fromEntries(Object.entries(d).filter(([k,v])=>typeof v==='string'));if(JSON.stringify(j).length>2000000)return;
   try{localStorage.setItem(ltKey(f._id),JSON.stringify(j))}catch(x){}
